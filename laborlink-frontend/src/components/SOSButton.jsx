@@ -1,71 +1,175 @@
-import { useState } from 'react';
-import { useWorker } from '../context/WorkerContext';
+import { useState, useEffect } from 'react';
+import axios from 'axios';
+
+const API = 'http://localhost:5000/api';
+const WORKER_ID = 'LL-KA-BLR-000001';
 
 export default function SOSButton() {
-  const { worker } = useWorker();
-  const [confirming, setConfirming] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [step, setStep] = useState('idle'); // idle | confirm | sending | sent
+  const [secondsAgo, setSecondsAgo] = useState(0);
+  const [error, setError] = useState('');
 
-  const handleSOS = async () => {
-    if (!confirming) {
-      setConfirming(true);
-      return;
-    }
+  // Count up after SOS sent
+  useEffect(() => {
+    if (step !== 'sent') return;
+    const interval = setInterval(() => setSecondsAgo(s => s + 1), 1000);
+    return () => clearInterval(interval);
+  }, [step]);
+
+  async function handleConfirm() {
+    setStep('sending');
+    setError('');
+
     try {
-      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/api/sos/trigger`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          workerId: worker?.workerId,
-          triggerMethod: 'app_button'
-        })
-      });
-      setSent(true);
-      setConfirming(false);
-      setTimeout(() => setSent(false), 5000);
-    } catch (err) {
-      console.error('SOS error:', err);
-    }
-  };
+      // Request GPS
+      let workerGPS = null;
+      try {
+        const pos = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            timeout: 5000,
+          });
+        });
+        workerGPS = {
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        };
+      } catch {
+        console.log('GPS not available, using site GPS');
+      }
 
-  if (sent) {
-    return (
-      <div className="fixed bottom-24 right-4 z-50 bg-red-600 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-bold">
-        ✅ Madad aa rahi hai!
-      </div>
-    );
+      await axios.post(`${API}/sos/trigger`, {
+        workerId: WORKER_ID,
+        workerGPS,
+        triggerMethod: 'manual_button',
+      });
+
+      setStep('sent');
+      setSecondsAgo(0);
+
+    } catch (err) {
+      setError('SOS bhejne mein dikkat hui. Dobara try karein.');
+      setStep('confirm');
+    }
   }
 
-  if (confirming) {
+  // ── Sent State ────────────────────────────────────────
+  if (step === 'sent') {
     return (
-      <div className="fixed bottom-24 right-4 z-50 bg-white border-2 border-red-600 rounded-xl shadow-lg p-4 w-64">
-        <p className="text-sm font-bold text-red-600 mb-3">
-          SOS bhejein? Emergency ke liye hi use karein.
-        </p>
-        <div className="flex gap-2">
+      <>
+        {/* Overlay */}
+        <div className="fixed inset-0 bg-red-900 bg-opacity-95 z-[9999] flex flex-col items-center justify-center p-6">
+          <div className="text-6xl mb-4 animate-bounce">🚨</div>
+          <h1 className="text-3xl font-bold text-white mb-2">Madad Aa Rahi Hai!</h1>
+          <p className="text-red-200 text-center mb-6">
+            Emergency contacts ko SMS bheja gaya hai
+          </p>
+
+          <div className="bg-red-800 rounded-2xl p-5 w-full max-w-sm text-center mb-6">
+            <p className="text-red-300 text-sm mb-1">Help notified</p>
+            <p className="text-4xl font-bold text-white">{secondsAgo}s ago</p>
+          </div>
+
+          <div className="space-y-2 w-full max-w-sm">
+            <div className="bg-red-800 rounded-xl p-3 flex items-center gap-3">
+              <span className="text-xl">✅</span>
+              <p className="text-white text-sm">Emergency contact 1 ko SMS bheja</p>
+            </div>
+            <div className="bg-red-800 rounded-xl p-3 flex items-center gap-3">
+              <span className="text-xl">✅</span>
+              <p className="text-white text-sm">Supervisor ko alert bheja</p>
+            </div>
+            <div className="bg-red-800 rounded-xl p-3 flex items-center gap-3">
+              <span className="text-xl">📍</span>
+              <p className="text-white text-sm">Aapki location share ki gayi</p>
+            </div>
+          </div>
+
+          <p className="text-red-300 text-sm mt-6 text-center">
+            Jahaan hain waheen rahiye. Madad raste mein hai.
+          </p>
+
           <button
-            onClick={handleSOS}
-            className="flex-1 bg-red-600 text-white py-2 rounded-lg text-sm font-bold"
+            onClick={() => setStep('idle')}
+            className="mt-6 text-red-400 text-sm underline"
           >
-            Haan, Emergency
-          </button>
-          <button
-            onClick={() => setConfirming(false)}
-            className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg text-sm"
-          >
-            Cancel
+            Wapas jaiye
           </button>
         </div>
-      </div>
+      </>
     );
   }
 
   return (
-    <button
-      onClick={handleSOS}
-      className="fixed bottom-24 right-4 z-50 w-14 h-14 bg-red-600 text-white rounded-full shadow-lg flex items-center justify-center text-xs font-bold animate-pulse"
-    >
-      SOS
-    </button>
+    <>
+      {/* SOS Button — Fixed bottom right */}
+      {step === 'idle' && (
+        <button
+          onClick={() => setStep('confirm')}
+          className="fixed bottom-24 right-4 z-[9999] w-16 h-16 bg-red-600 hover:bg-red-700 text-white rounded-full shadow-2xl flex flex-col items-center justify-center transition active:scale-95"
+          style={{
+            boxShadow: '0 0 0 4px rgba(239,68,68,0.3), 0 8px 32px rgba(239,68,68,0.5)',
+          }}
+        >
+          <span className="text-xl">🆘</span>
+          <span className="text-xs font-bold leading-none">SOS</span>
+        </button>
+      )}
+
+      {/* Confirmation Modal */}
+      {(step === 'confirm' || step === 'sending') && (
+        <div className="fixed inset-0 bg-black bg-opacity-80 z-[9999] flex items-center justify-center p-6">
+          <div className="bg-white rounded-3xl overflow-hidden w-full max-w-sm shadow-2xl">
+            {/* Red header */}
+            <div className="bg-red-600 p-6 text-center">
+              <div className="text-5xl mb-2">🚨</div>
+              <h2 className="text-2xl font-bold text-white">SOS Emergency</h2>
+            </div>
+
+            <div className="p-6">
+              {step === 'sending' ? (
+                <div className="text-center py-4">
+                  <div className="text-4xl mb-3 animate-spin">⏳</div>
+                  <p className="font-semibold text-gray-700">SOS bheja ja raha hai...</p>
+                  <p className="text-sm text-gray-500 mt-1">GPS location le raha hai</p>
+                </div>
+              ) : (
+                <>
+                  <p className="text-center text-gray-700 font-medium mb-2">
+                    SOS bhejein?
+                  </p>
+                  <p className="text-center text-sm text-gray-500 mb-6">
+                    ⚠️ Emergency ke liye hi use karein
+                  </p>
+
+                  {error && (
+                    <div className="bg-red-50 text-red-600 text-sm rounded-xl p-3 mb-4 text-center">
+                      {error}
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    {/* Confirm */}
+                    <button
+                      onClick={handleConfirm}
+                      className="w-full bg-red-600 text-white py-4 rounded-2xl font-bold text-lg hover:bg-red-700 transition active:scale-95"
+                    >
+                      🚨 Haan, Emergency Hai
+                    </button>
+
+                    {/* Cancel */}
+                    <button
+                      onClick={() => { setStep('idle'); setError(''); }}
+                      className="w-full bg-gray-100 text-gray-700 py-4 rounded-2xl font-bold text-lg hover:bg-gray-200 transition"
+                    >
+                      ✕ Nahin, Cancel
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

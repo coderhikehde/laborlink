@@ -91,6 +91,8 @@ app.use('/api/sites',      siteRoutes);
 app.use('/api/cron',       cronRoutes);
 app.use('/api/supervisor', supervisorRoutes);
 app.use('/api/wages',      wageRoutes);
+app.use('/api/jobs',      require('./routes/jobRoutes'));
+app.use('/api/sos',       require('./routes/sosRoutes'));
 app.use('/api/schemes',   require('./routes/schemeRoutes'));
 app.use('/api/bocw',      require('./routes/bocwRoutes'));
 app.use('/api/advance',    require('./routes/advanceRoutes'));

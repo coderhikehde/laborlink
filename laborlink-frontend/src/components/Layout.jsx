@@ -26,8 +26,12 @@ function WorkerNav() {
             {tab.label}
           </button>
         ))}
-      </div>
-    </div>
+      <SOSButton />
+<SOSButton />
+</div>
+    <SOSButton />
+<SOSButton />
+</div>
   );
 }
 
@@ -47,7 +51,9 @@ function SupervisorNav() {
     <div className="fixed left-0 top-0 bottom-0 w-16 bg-[#003580] flex flex-col items-center py-3 z-40 shadow-lg">
       <div className="w-10 h-10 bg-white rounded-full flex items-center justify-center mb-4">
         <span className="text-[#003580] font-black text-xs">LL</span>
-      </div>
+      <SOSButton />
+<SOSButton />
+</div>
       {tabs.map(tab => (
         <button
           key={tab.path}
@@ -61,7 +67,9 @@ function SupervisorNav() {
           <span className="text-lg">{tab.icon}</span>
         </button>
       ))}
-    </div>
+    <SOSButton />
+<SOSButton />
+</div>
   );
 }
 
@@ -78,14 +86,20 @@ function ContractorNav() {
   ];
   return (
     <div className="fixed top-0 left-0 right-0 bg-[#003580] text-white z-40 shadow-lg">
-      <div className="h-0.5 bg-gradient-to-r from-[#FF9933] via-white to-[#1B7A3E]"></div>
+      <div className="h-0.5 bg-gradient-to-r from-[#FF9933] via-white to-[#1B7A3E]"><SOSButton />
+<SOSButton />
+</div>
       <div className="flex items-center px-4 h-13 py-2">
         <div className="flex items-center gap-2 mr-6">
           <div className="w-7 h-7 bg-white rounded-full flex items-center justify-center">
             <span className="text-[#003580] font-black text-xs">LL</span>
-          </div>
+          <SOSButton />
+<SOSButton />
+</div>
           <span className="font-bold text-sm">LaborLink</span>
-        </div>
+        <SOSButton />
+<SOSButton />
+</div>
         <div className="flex gap-1 overflow-x-auto">
           {tabs.map(tab => (
             <button
@@ -99,9 +113,15 @@ function ContractorNav() {
               {tab.label}
             </button>
           ))}
-        </div>
-      </div>
-    </div>
+        <SOSButton />
+<SOSButton />
+</div>
+      <SOSButton />
+<SOSButton />
+</div>
+    <SOSButton />
+<SOSButton />
+</div>
   );
 }
 
@@ -126,6 +146,8 @@ export default function Layout({ children }) {
       </main>
       {isWorkerApp && <WorkerNav />}
       {isWorkerApp && <SOSButton />}
-    </div>
+    <SOSButton />
+<SOSButton />
+</div>
   );
 }

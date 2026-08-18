@@ -1,10 +1,7 @@
 const mongoose = require('mongoose');
 
-// ─── PRE-SAVE HOOK NOTE ───────────────────────────────────────────────────────
-// NO UPDATE OR DELETE ROUTES SHOULD EVER EXIST FOR THIS MODEL
-// SOS incidents are permanent legal records.
-// locked, legalFlag, and deletable are immutable once set.
-// ─────────────────────────────────────────────────────────────────────────────
+// ⛔ NEVER ADD UPDATE OR DELETE ROUTES FOR SOSIncidents
+// This collection is a permanent legal record
 
 const gpsPointSchema = new mongoose.Schema(
   {
@@ -35,20 +32,9 @@ const sosSchema = new mongoose.Schema(
       callbackWorker:       { type: Boolean, default: false },
     },
     isAutomaticSafetyCheck: { type: Boolean, default: false },
-    locked: {
-      type: Boolean,
-      default: true,
-      immutable: true,
-    },
-    legalFlag: {
-      type: Boolean,
-      default: true,
-    },
-    deletable: {
-      type: Boolean,
-      default: false,
-      immutable: true,
-    },
+    locked:    { type: Boolean, default: true,  immutable: true },
+    legalFlag: { type: Boolean, default: true },
+    deletable: { type: Boolean, default: false, immutable: true },
   },
   {
     timestamps: true,
@@ -59,14 +45,12 @@ const sosSchema = new mongoose.Schema(
 sosSchema.index({ workerId: 1 });
 sosSchema.index({ siteId: 1 });
 sosSchema.index({ triggerTime: -1 });
-sosSchema.index({ legalFlag: 1 });
 
-// NO UPDATE OR DELETE ROUTES SHOULD EVER EXIST FOR THIS MODEL
-sosSchema.pre('save', function (next) {
+// ⛔ Block updates using async pre save
+sosSchema.pre('save', async function() {
   if (!this.isNew) {
-    return next(new Error('SOSIncident records are immutable. No updates allowed.'));
+    throw new Error('SOSIncident records are immutable. No updates allowed.');
   }
-  next();
 });
 
 module.exports = mongoose.model('SOSIncident', sosSchema);
