@@ -91,6 +91,7 @@ app.use('/api/sites',      siteRoutes);
 app.use('/api/cron',       cronRoutes);
 app.use('/api/supervisor', supervisorRoutes);
 app.use('/api/wages',      wageRoutes);
+app.use('/api/contractor', require('./routes/contractorAuditRoutes'));
 app.use('/api/ratings',   require('./routes/ratingRoutes'));
 app.use('/api/sms',       require('./routes/smsRoutes'));
 app.use('/api/ivr',       require('./routes/ivrRoutes'));
@@ -123,3 +124,6 @@ server.listen(PORT, () => {
 });
 
 module.exports = { app, io };
+
+// Contractor audit routes
+app.use('/api/contractor', require('./routes/contractorAuditRoutes'));
