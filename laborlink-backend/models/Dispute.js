@@ -1,64 +1,85 @@
 const mongoose = require('mongoose');
 
-const escalationEntrySchema = new mongoose.Schema(
-  {
-    level:       { type: String, trim: true },
-    startedAt:   { type: Date },
-    deadline:    { type: Date },
-    completedAt: { type: Date, default: null },
-    result:      { type: String, trim: true, default: null },
-    response:    { type: String, trim: true, default: null },
+const escalationHistorySchema = new mongoose.Schema({
+  level: {
+    type: String,
+    enum: ['filed', 'auto_review', 'supervisor', 'manager', 'govt_escalated', 'supervisor_resolved', 'auto_resolved'],
   },
-  { _id: false }
-);
+  startedAt: { type: Date, default: Date.now },
+  deadline: { type: Date },
+  result: { type: String },
+  difference: { type: Number },
+  resolvedAt: { type: Date },
+  respondedBy: { type: String },
+  response: { type: String },
+  evidence: { type: String },
+  notes: { type: String },
+});
 
-const disputeSchema = new mongoose.Schema(
-  {
-    disputeId:    { type: String, required: true, unique: true, trim: true },
-    receiptId:    { type: String, required: true, trim: true },
-    workerId:     { type: String, required: true, trim: true },
-    workerHash:   { type: String, trim: true, default: null },
-    siteId:       { type: String, required: true, trim: true },
-    contractorId: { type: String, required: true, trim: true },
-    anonymous:    { type: Boolean, default: false },
-    filingMethod: {
-      type: String,
-      enum: ['sms', 'ivr', 'app', 'auto_filed'],
-      required: true,
-    },
-    reason:            { type: String, trim: true, default: null },
-    voiceNoteUrl:      { type: String, trim: true, default: null },
-    voiceNoteDuration: { type: Number, default: null },
-    status: {
-      type: String,
-      enum: [
-        'pending_auto_review',
-        'auto_resolved',
-        'pending_supervisor',
-        'supervisor_resolved',
-        'pending_manager',
-        'manager_resolved',
-        'govt_escalated',
-      ],
-      default: 'pending_auto_review',
-    },
-    escalationHistory:  { type: [escalationEntrySchema], default: [] },
-    resolution:         { type: String, trim: true, default: null },
-    resolutionAmount:   { type: Number, default: null },
-    labourDeptRef:      { type: String, trim: true, default: null },
-    labourDeptEscalatedAt: { type: Date, default: null },
+const disputeSchema = new mongoose.Schema({
+  disputeId: { type: String, unique: true },
+
+  // Worker identity
+  workerId: { type: String }, // stored for internal use only
+  // NOTE: workerHash is what gets shared with contractors (sha256 of workerId+receiptId)
+  workerHash: { type: String },
+  anonymous: { type: Boolean, default: false },
+
+  // Linked records
+  receiptId: { type: String, required: true },
+  siteId: { type: String },
+  contractorId: { type: String },
+  stateCode: { type: String, default: 'KA' },
+
+  // Dispute details
+  reason: {
+    type: String,
+    enum: [
+      'wrong_amount',
+      'payment_not_received',
+      'wrong_deduction',
+      'overtime_missing',
+      'night_bonus_missing',
+      'other'
+    ],
+    required: true,
   },
-  {
-    timestamps: true,
-    collection: 'disputes',
-  }
-);
+  voiceNoteUrl: { type: String },
 
-disputeSchema.index({ workerId: 1 });
-disputeSchema.index({ contractorId: 1 });
-disputeSchema.index({ siteId: 1 });
-disputeSchema.index({ status: 1 });
-disputeSchema.index({ receiptId: 1 });
-disputeSchema.index({ anonymous: 1 });
+  // Status
+  status: {
+    type: String,
+    enum: [
+      'pending_auto_review',
+      'pending_supervisor',
+      'pending_manager',
+      'govt_escalated',
+      'supervisor_resolved',
+      'auto_resolved',
+      'closed'
+    ],
+    default: 'pending_auto_review',
+  },
+
+  // Escalation
+  escalationHistory: [escalationHistorySchema],
+  currentDeadline: { type: Date },
+
+  // Govt reference (if escalated)
+  govtReference: { type: String },
+
+  // Amount in dispute
+  disputedAmount: { type: Number, default: 0 },
+  resolvedAmount: { type: Number, default: 0 },
+
+}, { timestamps: true });
+
+// Sequential counter for disputeId
+disputeSchema.statics.generateDisputeId = async function(stateCode) {
+  const year = new Date().getFullYear();
+  const count = await this.countDocuments();
+  const seq = String(count + 1).padStart(6, '0');
+  return `DISP-${stateCode}-${year}-${seq}`;
+};
 
 module.exports = mongoose.model('Dispute', disputeSchema);

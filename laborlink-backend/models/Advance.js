@@ -1,49 +1,28 @@
 const mongoose = require('mongoose');
 
-const advanceSchema = new mongoose.Schema(
-  {
-    advanceId:    { type: String, required: true, unique: true, trim: true },
-    workerId:     { type: String, required: true, trim: true },
-    contractorId: { type: String, required: true, trim: true },
-    siteId:       { type: String, required: true, trim: true },
-    amount:       { type: Number, required: true, min: 1 },
-    earnedAtTime: { type: Number, required: true, min: 0 },
-    maxAllowed:   { type: Number, required: true, min: 0 },
-    interest: {
-      type: Number,
-      default: 0,
-      immutable: true,
-      validate: {
-        validator: (v) => v === 0,
-        message: 'interest must always be 0 — LaborLink charges zero interest on advances',
-      },
-    },
-    payCycle:           { type: String, trim: true, default: null },
-    upiTransferId:      { type: String, trim: true, default: null },
-    transferStatus: {
-      type: String,
-      enum: ['pending', 'completed', 'failed'],
-      default: 'pending',
-    },
-    transferredAt:       { type: Date, default: null },
-    deductedFromReceiptId:{ type: String, trim: true, default: null },
-    deductedAt:          { type: Date, default: null },
-    status: {
-      type: String,
-      enum: ['pending_deduction', 'deducted'],
-      default: 'pending_deduction',
-    },
-    requestMethod: { type: String, trim: true, default: null },
+const advanceSchema = new mongoose.Schema({
+  advanceId: { type: String, unique: true },
+  workerId: { type: String, required: true },
+  siteId: { type: String },
+  contractorId: { type: String },
+  amount: { type: Number, required: true },
+  interest: { type: Number, default: 0 }, // always 0, never from request body
+  requestMethod: { type: String, default: 'app' },
+  status: {
+    type: String,
+    enum: ['pending_deduction', 'deducted', 'cancelled'],
+    default: 'pending_deduction',
   },
-  {
-    timestamps: true,
-    collection: 'advances',
-  }
-);
+  upiDeepLink: { type: String },
+  requiresCSC: { type: Boolean, default: false },
+  deductedFromReceiptId: { type: String },
+  deductedAt: { type: Date },
+}, { timestamps: true });
 
-advanceSchema.index({ workerId: 1, status: 1 });
-advanceSchema.index({ contractorId: 1 });
-advanceSchema.index({ siteId: 1 });
-advanceSchema.index({ transferStatus: 1 });
+advanceSchema.statics.generateAdvanceId = async function() {
+  const count = await this.countDocuments();
+  const seq = String(count + 1).padStart(6, '0');
+  return `ADV-${new Date().getFullYear()}-${seq}`;
+};
 
 module.exports = mongoose.model('Advance', advanceSchema);

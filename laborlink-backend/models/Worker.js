@@ -157,3 +157,8 @@ workerSchema.virtual('profileComplete').get(function () {
 });
 
 module.exports = mongoose.model('Worker', workerSchema);
+// Note: Add these fields to your existing Worker schema if not present
+// bocwDays: { type: Number, default: 0 }
+// bocwEnrolled: { type: Boolean, default: false }
+// bocwMilestonesTriggered: { type: [Number], default: [] }
+// bocwRegistrationDate: { type: Date }

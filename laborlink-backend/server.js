@@ -91,6 +91,10 @@ app.use('/api/sites',      siteRoutes);
 app.use('/api/cron',       cronRoutes);
 app.use('/api/supervisor', supervisorRoutes);
 app.use('/api/wages',      wageRoutes);
+app.use('/api/schemes',   require('./routes/schemeRoutes'));
+app.use('/api/bocw',      require('./routes/bocwRoutes'));
+app.use('/api/advance',    require('./routes/advanceRoutes'));
+app.use('/api/disputes',   require('./routes/disputeRoutes'));
 
 // ─── 404 ──────────────────────────────────────────────────────────────────────
 app.use((req, res) => {
