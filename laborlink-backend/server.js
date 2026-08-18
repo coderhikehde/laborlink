@@ -8,18 +8,6 @@ const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
 require('dotenv').config();
 
-const workerRoutes     = require('./routes/workerRoutes');
-const authRoutes       = require('./routes/authRoutes');
-const attendanceRoutes = require('./routes/attendanceRoutes');
-const demoRoutes       = require('./routes/demoRoutes');
-const testRoutes       = require('./routes/testRoutes');
-const siteRoutes       = require('./routes/siteRoutes');
-const cronRoutes       = require('./routes/cronRoutes');
-const supervisorRoutes = require('./routes/supervisorRoutes');
-const wageRoutes       = require('./routes/wageRoutes');
-const { startQRCron }  = require('./cron/generateDailyQR');
-const { startPaymentReminderCron } = require('./cron/paymentReminder');
-
 const app    = express();
 const server = http.createServer(app);
 
@@ -35,7 +23,6 @@ const io = socketIo(server, {
 
 app.set('io', io);
 app.set('trust proxy', 1);
-app.set('trust proxy', 1);
 
 connectDB();
 
@@ -50,7 +37,7 @@ app.use(cors({
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 500,
   message: { success: false, message: 'Too many requests. Try again later.' }
 });
 app.use('/api/', limiter);
@@ -58,7 +45,9 @@ app.use('/api/', limiter);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan('dev'));
+app.use('/uploads', express.static('uploads'));
 
+// ─── Health Check ─────────────────────────────────────────
 app.get('/api/ping', async (req, res) => {
   const mongoose = require('mongoose');
   res.json({
@@ -70,6 +59,7 @@ app.get('/api/ping', async (req, res) => {
   });
 });
 
+// ─── Socket.io ───────────────────────────────────────────
 io.on('connection', (socket) => {
   console.log(`✅ Socket connected: ${socket.id}`);
   socket.on('join-site', (siteId) => {
@@ -81,39 +71,47 @@ io.on('connection', (socket) => {
   });
 });
 
-// ─── Routes ───────────────────────────────────────────────────────────────────
-app.use('/api/workers',    workerRoutes);
-app.use('/api/auth',       authRoutes);
-app.use('/api/attendance', attendanceRoutes);
-app.use('/api/demo',       demoRoutes);
-app.use('/api/test',       testRoutes);
-app.use('/api/sites',      siteRoutes);
-app.use('/api/cron',       cronRoutes);
-app.use('/api/supervisor', supervisorRoutes);
-app.use('/api/wages',      wageRoutes);
-app.use('/api/contractor', require('./routes/contractorAuditRoutes'));
-app.use('/api/ratings',   require('./routes/ratingRoutes'));
-app.use('/api/sms',       require('./routes/smsRoutes'));
-app.use('/api/ivr',       require('./routes/ivrRoutes'));
-app.use('/api/helpline',  require('./routes/helplineRoutes'));
-app.use('/api/jobs',      require('./routes/jobRoutes'));
-app.use('/api/sos',       require('./routes/sosRoutes'));
-app.use('/api/schemes',   require('./routes/schemeRoutes'));
-app.use('/api/bocw',      require('./routes/bocwRoutes'));
-app.use('/api/advance',    require('./routes/advanceRoutes'));
-app.use('/api/disputes',   require('./routes/disputeRoutes'));
+// ─── ALL ROUTES (must be before 404 handler) ─────────────
+app.use('/api/workers',     require('./routes/workerRoutes'));
+app.use('/api/auth',        require('./routes/authRoutes'));
+app.use('/api/attendance',  require('./routes/attendanceRoutes'));
+app.use('/api/demo',        require('./routes/demoRoutes'));
+app.use('/api/test',        require('./routes/testRoutes'));
+app.use('/api/sites',       require('./routes/siteRoutes'));
+app.use('/api/cron',        require('./routes/cronRoutes'));
+app.use('/api/supervisor',  require('./routes/supervisorRoutes'));
+app.use('/api/wages',       require('./routes/wageRoutes'));
+app.use('/api/ratings',     require('./routes/ratingRoutes'));
+app.use('/api/sms',         require('./routes/smsRoutes'));
+app.use('/api/ivr',         require('./routes/ivrRoutes'));
+app.use('/api/helpline',    require('./routes/helplineRoutes'));
+app.use('/api/jobs',        require('./routes/jobRoutes'));
+app.use('/api/sos',         require('./routes/sosRoutes'));
+app.use('/api/schemes',     require('./routes/schemeRoutes'));
+app.use('/api/bocw',        require('./routes/bocwRoutes'));
+app.use('/api/advance',     require('./routes/advanceRoutes'));
+app.use('/api/disputes',    require('./routes/disputeRoutes'));
+app.use('/api/payments',    require('./routes/paymentRoutes'));
+app.use('/api/contractor',  require('./routes/contractorRoutes'));
+app.use('/api/govt',        require('./routes/govtRoutes'));
 
-// ─── 404 ──────────────────────────────────────────────────────────────────────
+// ─── Crons ────────────────────────────────────────────────
+const { startQRCron }             = require('./cron/generateDailyQR');
+const { startPaymentReminderCron } = require('./cron/paymentReminder');
+const { startGhostWorkerAuditCron } = require('./cron/ghostWorkerAudit');
+
+// ─── 404 ─────────────────────────────────────────────────
 app.use((req, res) => {
   res.status(404).json({ success: false, message: `Route ${req.method} ${req.url} not found` });
 });
 
-// ─── Error ────────────────────────────────────────────────────────────────────
+// ─── Error Handler ────────────────────────────────────────
 app.use((err, req, res, next) => {
   console.error('Error:', err.message);
   res.status(err.status || 500).json({ success: false, message: err.message || 'Internal server error' });
 });
 
+// ─── Start Server ─────────────────────────────────────────
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => {
   console.log(`🚀 LaborLink backend running on port ${PORT}`);
@@ -121,9 +119,7 @@ server.listen(PORT, () => {
   console.log(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
   startQRCron();
   startPaymentReminderCron(io);
+  startGhostWorkerAuditCron(io);
 });
 
 module.exports = { app, io };
-
-// Contractor audit routes
-app.use('/api/contractor', require('./routes/contractorAuditRoutes'));
