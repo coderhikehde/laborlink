@@ -18,6 +18,7 @@ import ContractorLogin from "./pages/ContractorLogin";
 import GovtDashboard from "./pages/GovtDashboard";
 import PublicWorkerProfile from "./pages/PublicWorkerProfile";
 import DemoControl from "./pages/DemoControl";
+import Helpline from "./pages/Helpline";
 
 export default function App() {
   return (
@@ -35,6 +36,7 @@ export default function App() {
             <Route path="/app/benefits" element={<Layout><Benefits /></Layout>} />
             <Route path="/app/dispute" element={<Layout><RaiseDispute /></Layout>} />
             <Route path="/app/advance" element={<Layout><AdvanceRequest /></Layout>} />
+            <Route path="/app/helpline" element={<Layout><Helpline /></Layout>} />
             <Route path="/supervisor" element={<Layout><SupervisorDashboard /></Layout>} />
             <Route path="/contractor" element={<Layout><ContractorPortal /></Layout>} />
             <Route path="/contractor/login" element={<ContractorLogin />} />

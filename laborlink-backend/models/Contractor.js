@@ -126,14 +126,14 @@ contractorSchema.methods.recalculateTrustScore = function () {
   return this.trustScore;
 };
 
-contractorSchema.pre('save', function (next) {
+contractorSchema.pre('save', async function () {
   if (this.isModified('upheldDisputes') ||
       this.isModified('govtEscalations') ||
       this.isModified('trustScoreBreakdown') ||
       this.isModified('isBlacklisted')) {
     this.recalculateTrustScore();
   }
-  next();
+
 });
 
 module.exports = mongoose.model('Contractor', contractorSchema);
