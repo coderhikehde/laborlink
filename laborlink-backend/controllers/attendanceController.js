@@ -93,7 +93,8 @@ async function getAgreedRate(workerId, siteId) {
 // ─── Generate receipt ID ──────────────────────────────────────────────────────
 function generateReceiptId(workerId) {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  return `LL${date}${workerId.slice(-6)}`;
+  const suffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `LL${date}${workerId.slice(-6)}-${suffix}`;
 }
 
 // ─── Process checkout with wage calculation ───────────────────────────────────
@@ -117,10 +118,19 @@ async function processCheckout(worker, site, existing, io) {
   const advanceDeducted = advances.reduce((sum, a) => sum + a.amount, 0);
 
   // Calculate wage
-  const wage = calculateWage(
+  const rawWage = calculateWage(
     existing.checkIn, checkOutTime,
     agreedDailyRate, advanceDeducted, consecutiveDays
   );
+
+  // Cap advance deduction at gross pay so netPay never goes negative.
+  // Un-deducted advance stays pending for future days.
+  const cappedDeduction = Math.min(rawWage.advanceDeducted, rawWage.grossPay);
+  const wage = {
+    ...rawWage,
+    advanceDeducted: cappedDeduction,
+    netPay:          rawWage.grossPay - cappedDeduction,
+  };
 
   // Create wage receipt
   const receiptId = generateReceiptId(worker.workerId);
@@ -150,12 +160,20 @@ async function processCheckout(worker, site, existing, io) {
     reminderSent6pm:      false,
   });
 
-  // Mark advances as deducted
+  // Mark advances as deducted (only the amount actually deducted this day)
+  let remainingCapacity = wage.netPay;
   if (advances.length > 0) {
-    await Advance.updateMany(
-      { workerId: worker.workerId, status: 'pending_deduction' },
-      { status: 'deducted', deductedFromReceiptId: receiptId, deductedAt: new Date() }
-    );
+    for (const advance of advances) {
+      if (remainingCapacity <= 0) break;
+      const deductible = Math.min(advance.amount, remainingCapacity);
+      remainingCapacity -= deductible;
+      if (deductible >= advance.amount) {
+        await Advance.updateOne(
+          { _id: advance._id },
+          { status: 'deducted', deductedFromReceiptId: receiptId, deductedAt: new Date() }
+        );
+      }
+    }
   }
 
   console.log(`💰 Wage calculated: ₹${wage.netPay} for ${worker.name}`);
@@ -291,13 +309,21 @@ async function simulateMissedCall(req, res) {
       app:   req.app,
     };
 
+    let simResult = '';
+    let simError  = null;
     const fakeRes = {
-      status: () => ({ send: (msg) => console.log('Sim result:', msg) }),
-      send:   (msg) => console.log('Sim result:', msg),
+      status: (code) => ({
+        send: (msg) => {
+          if (code >= 400) simError = msg;
+          simResult = msg;
+        },
+      }),
+      send:   (msg) => { simResult = msg; },
       set:    () => {},
     };
 
     await missedCallAttendance(fakeReq, fakeRes);
+    if (simError) throw new Error(`Simulation failed: ${simError}`);
 
     const attendance = await Attendance.findOne({
       workerId: worker.workerId,
@@ -311,7 +337,7 @@ async function simulateMissedCall(req, res) {
 
     return res.json({
       success: true,
-      message: `Simulated missed call for ${worker.name}`,
+      message: `Simulated missed call for ${worker.name} (${simResult})`,
       worker:  { name: worker.name, phone: worker.phone },
       attendance,
       wage,
@@ -321,4 +347,35 @@ async function simulateMissedCall(req, res) {
   }
 }
 
-module.exports = { missedCallAttendance, simulateMissedCall };
+// ─── Demo checkout: process the day's wage for a worker ────────────────────────
+async function simulateCheckout(req, res) {
+  try {
+    const { workerId } = req.body;
+    const worker = await Worker.findOne({ workerId });
+    if (!worker) return res.status(404).json({ success: false, message: 'Worker not found' });
+
+    const site = await Site.findOne({ assignedWorkers: worker.workerId, isActive: true });
+    if (!site) return res.status(400).json({ success: false, message: 'No active site assignment found' });
+
+    const existing = await Attendance.findOne({ workerId: worker.workerId, date: todayStr() });
+    if (!existing || !existing.checkIn) {
+      return res.status(400).json({ success: false, message: 'Worker has not checked in today. Run Missed Call first.' });
+    }
+    if (existing.checkOut) {
+      return res.status(400).json({ success: false, message: 'Checkout already done for today. Wages already calculated.' });
+    }
+
+    const io = req.app.get('io');
+    const { wage } = await processCheckout(worker, site, existing, io);
+
+    return res.json({
+      success: true,
+      message: `Checkout done for ${worker.name}. Net pay: ₹${wage.netPay}`,
+      netPay: wage.netPay,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+}
+
+module.exports = { missedCallAttendance, simulateMissedCall, simulateCheckout };

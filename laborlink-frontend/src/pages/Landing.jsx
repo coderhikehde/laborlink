@@ -1,50 +1,154 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from 'react-router-dom';
+import { useWorker } from '../context/WorkerContext';
+
+const FEATURES = [
+  { icon: '📱', title: 'Digital Identity', desc: 'Worker ID card with QR code — recognized at every site' },
+  { icon: '📍', title: '3-Mode Attendance', desc: 'Missed call, QR scan, or Supervisor OTP — works on any phone' },
+  { icon: '💰', title: 'Wage Protection', desc: 'Automatic calculation, SMS receipts, zero-interest advances' },
+  { icon: '⚖️', title: 'Dispute Resolution', desc: 'Auto-escalating 4-level system — from supervisor to government' },
+  { icon: '🏛️', title: 'Govt Schemes', desc: 'Auto-matched to BOCW, Ayushman Bharat, PM Vishwakarma & more' },
+  { icon: '🆘', title: 'SOS Emergency', desc: 'One-tap emergency alert with GPS to contacts and supervisor' },
+];
+
+const PORTALS = [
+  { label: 'Worker', icon: '👷', path: '/app', color: 'from-emerald-600 to-green-500', desc: 'Attendance, wages, benefits' },
+  { label: 'CSC Agent', icon: '🏪', path: '/csc', color: 'from-blue-600 to-indigo-500', desc: 'Register workers, update records' },
+  { label: 'Supervisor', icon: '👷‍♂️', path: '/supervisor', color: 'from-orange-500 to-amber-500', desc: 'Site management, payments' },
+  { label: 'Contractor', icon: '🏗️', path: '/contractor/login', color: 'from-purple-600 to-violet-500', desc: 'Jobs, invoices, ratings' },
+  { label: 'Government', icon: '🏛️', path: '/govt', color: 'from-indigo-700 to-purple-600', desc: 'Analytics, compliance, exports' },
+];
+
+const STATS = [
+  { value: '50M+', label: 'Construction Workers in India' },
+  { value: '₹0', label: 'Interest on Wage Advances' },
+  { value: '3', label: 'Attendance Methods' },
+  { value: '4', label: 'Level Dispute System' },
+];
 
 export default function Landing() {
   const navigate = useNavigate();
-  const portals = [
-    { title: "CSC Agent Portal", subtitle: "Register construction workers", icon: "🏛️", path: "/csc" },
-    { title: "Worker App", subtitle: "Attendance, wages & benefits", icon: "👷", path: "/app" },
-    { title: "Supervisor Dashboard", subtitle: "Live site management", icon: "📊", path: "/supervisor" },
-    { title: "Contractor Portal", subtitle: "Hire, pay & manage workers", icon: "🏗️", path: "/contractor" },
-    { title: "Government Dashboard", subtitle: "Analytics & compliance", icon: "🇮🇳", path: "/govt" },
-  ];
+  const { worker } = useWorker();
+
   return (
-    <div style={{minHeight:"100vh",background:"#F5F7FA"}}>
-      <div style={{height:"4px",background:"linear-gradient(to right,#FF9933 33%,#FFFFFF 33%,#FFFFFF 66%,#1B7A3E 66%)"}}></div>
-      <div style={{background:"#003580",color:"white",padding:"32px 16px 48px",textAlign:"center"}}>
-        <div style={{width:"80px",height:"80px",background:"white",borderRadius:"50%",margin:"0 auto 16px",display:"flex",alignItems:"center",justifyContent:"center"}}>
-          <span style={{color:"#003580",fontWeight:900,fontSize:"24px"}}>LL</span>
+    <div className="min-h-screen bg-white">
+      {/* Hero */}
+      <section className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 text-white">
+        <div className="absolute inset-0 opacity-10">
+          <div className="absolute top-20 left-10 w-72 h-72 bg-white rounded-full blur-3xl" />
+          <div className="absolute bottom-10 right-10 w-96 h-96 bg-blue-300 rounded-full blur-3xl" />
         </div>
-        <h1 style={{fontSize:"32px",fontWeight:900,marginBottom:"4px"}}>LaborLink</h1>
-        <p style={{color:"#FF9933",fontWeight:600,fontSize:"14px",marginBottom:"8px"}}>श्रमिक डिजिटल सुरक्षा मंच</p>
-        <p style={{color:"#93C5FD",fontSize:"14px",maxWidth:"400px",margin:"0 auto"}}>Construction workers ka digital identity, wage protection, aur government benefits — ek platform par.</p>
-        <div style={{display:"flex",justifyContent:"center",gap:"24px",marginTop:"24px",paddingTop:"24px",borderTop:"1px solid #1e40af"}}>
-          <div><p style={{fontSize:"20px",fontWeight:900,color:"#FF9933"}}>6.5Cr</p><p style={{color:"#93C5FD",fontSize:"12px"}}>Workers</p></div>
-          <div><p style={{fontSize:"20px",fontWeight:900,color:"#FF9933"}}>85%</p><p style={{color:"#93C5FD",fontSize:"12px"}}>Miss Benefits</p></div>
-          <div><p style={{fontSize:"20px",fontWeight:900,color:"#FF9933"}}>₹11K Cr</p><p style={{color:"#93C5FD",fontSize:"12px"}}>Wage Theft</p></div>
+
+        <div className="relative max-w-lg mx-auto px-6 pt-16 pb-20 text-center">
+          <div className="inline-flex items-center gap-2 bg-white/10 backdrop-blur-sm rounded-full px-4 py-1.5 mb-6 border border-white/20">
+            <span className="w-2 h-2 bg-green-400 rounded-full animate-pulse" />
+            <span className="text-xs font-semibold">68 Phases Complete — Hackathon Ready</span>
+          </div>
+
+          <h1 className="text-5xl font-black mb-4 leading-tight">
+            Labor<span className="text-yellow-300">Link</span>
+          </h1>
+          <p className="text-lg text-blue-100 mb-8 leading-relaxed">
+            Protecting India's 50 million construction workers with digital identity, wage protection, and government benefits.
+          </p>
+
+          <div className="flex flex-col gap-3">
+            <button
+              onClick={() => navigate(worker ? '/app' : '/app/register')}
+              className="w-full bg-white text-blue-700 py-4 rounded-2xl font-bold text-lg hover:bg-blue-50 transition shadow-lg"
+            >
+              {worker ? '📱 Open Worker App' : '👷 Get Started — Register'}
+            </button>
+            <button
+              onClick={() => navigate('/demo-control')}
+              className="w-full bg-white/10 text-white border border-white/30 py-3 rounded-2xl font-semibold hover:bg-white/20 transition"
+            >
+              🎮 Demo Control Panel
+            </button>
+          </div>
         </div>
-      </div>
-      <div style={{maxWidth:"448px",margin:"0 auto",padding:"24px 16px"}}>
-        <p style={{color:"#003580",fontWeight:700,fontSize:"12px",textTransform:"uppercase",letterSpacing:"1px",marginBottom:"16px"}}>Select Your Portal</p>
-        {portals.map((p)=>(
-          <button key={p.path} onClick={()=>navigate(p.path)} style={{width:"100%",display:"flex",alignItems:"center",gap:"16px",background:"white",borderRadius:"12px",padding:"16px",marginBottom:"12px",border:"1px solid #E5E9F0",cursor:"pointer",textAlign:"left"}}>
-            <div style={{width:"48px",height:"48px",background:"#003580",borderRadius:"12px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"24px",flexShrink:0}}>{p.icon}</div>
-            <div style={{flex:1}}><p style={{fontWeight:700,fontSize:"14px",color:"#1A1A2E"}}>{p.title}</p><p style={{color:"#6B7280",fontSize:"12px"}}>{p.subtitle}</p></div>
-            <span style={{color:"#003580",fontSize:"18px"}}>›</span>
-          </button>
-        ))}
-        <button onClick={()=>navigate("/demo-control")} style={{width:"100%",display:"flex",alignItems:"center",gap:"16px",background:"#FF6B00",borderRadius:"12px",padding:"16px",marginTop:"8px",border:"none",cursor:"pointer",textAlign:"left"}}>
-          <div style={{width:"48px",height:"48px",background:"rgba(255,255,255,0.2)",borderRadius:"12px",display:"flex",alignItems:"center",justifyContent:"center",fontSize:"24px",flexShrink:0}}>🎮</div>
-          <div style={{flex:1}}><p style={{fontWeight:700,fontSize:"14px",color:"white"}}>Demo Control Panel</p><p style={{color:"#FED7AA",fontSize:"12px"}}>For hackathon presentation</p></div>
-          <span style={{color:"white",fontSize:"18px"}}>›</span>
-        </button>
-        <div style={{textAlign:"center",marginTop:"32px"}}>
-          <div style={{height:"2px",background:"linear-gradient(to right,#FF9933,white,#1B7A3E)",marginBottom:"12px"}}></div>
-          <p style={{color:"#9CA3AF",fontSize:"12px"}}>Powered by Ministry of Labour & Employment</p>
-          <p style={{color:"#9CA3AF",fontSize:"12px"}}>Government of India Initiative</p>
+
+        <div className="absolute bottom-0 left-0 right-0 h-8 bg-white rounded-t-3xl" />
+      </section>
+
+      {/* Stats */}
+      <section className="max-w-lg mx-auto px-6 -mt-2">
+        <div className="grid grid-cols-2 gap-3">
+          {STATS.map((s, i) => (
+            <div key={i} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 text-center">
+              <p className="text-2xl font-black text-blue-600">{s.value}</p>
+              <p className="text-xs text-gray-500 mt-1">{s.label}</p>
+            </div>
+          ))}
         </div>
-      </div>
+      </section>
+
+      {/* Features */}
+      <section className="max-w-lg mx-auto px-6 py-12">
+        <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Key Features</h2>
+        <div className="space-y-3">
+          {FEATURES.map((f, i) => (
+            <div key={i} className="flex items-start gap-4 bg-white rounded-2xl p-4 shadow-sm border border-gray-100 hover:shadow-md transition">
+              <span className="text-3xl mt-0.5">{f.icon}</span>
+              <div>
+                <h3 className="font-bold text-gray-800">{f.title}</h3>
+                <p className="text-sm text-gray-500 mt-0.5">{f.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Portals */}
+      <section className="max-w-lg mx-auto px-6 pb-12">
+        <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Portals</h2>
+        <div className="grid grid-cols-2 gap-3">
+          {PORTALS.map((p, i) => (
+            <button
+              key={i}
+              onClick={() => navigate(p.path)}
+              className={`bg-gradient-to-br ${p.color} text-white rounded-2xl p-4 text-left hover:scale-[1.02] transition shadow-md`}
+            >
+              <span className="text-3xl block mb-2">{p.icon}</span>
+              <p className="font-bold">{p.label}</p>
+              <p className="text-xs text-white/80 mt-0.5">{p.desc}</p>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="bg-gray-50 py-12">
+        <div className="max-w-lg mx-auto px-6">
+          <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">How It Works</h2>
+          <div className="space-y-4">
+            {[
+              { step: '1', title: 'Register at CSC Center', desc: 'Get your LL-STATE-DIST-XXXXXX digital ID' },
+              { step: '2', title: 'Check in Daily', desc: 'Missed call, QR scan, or OTP — any phone works' },
+              { step: '3', title: 'Get Paid Fairly', desc: 'Auto-calculated wages with SMS receipt' },
+              { step: '4', title: 'Access Benefits', desc: 'BOCW, insurance, scholarships — auto-matched' },
+            ].map((s, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-full bg-blue-600 text-white flex items-center justify-center font-bold text-lg flex-shrink-0">
+                  {s.step}
+                </div>
+                <div>
+                  <p className="font-bold text-gray-800">{s.title}</p>
+                  <p className="text-sm text-gray-500">{s.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="bg-white border-t border-gray-100 py-8">
+        <div className="max-w-lg mx-auto px-6 text-center">
+          <p className="text-2xl font-black text-blue-600 mb-2">LaborLink</p>
+          <p className="text-xs text-gray-400">Protecting workers. Empowering lives.</p>
+          <p className="text-xs text-gray-300 mt-4">Built for Smart India Hackathon</p>
+        </div>
+      </footer>
     </div>
   );
 }

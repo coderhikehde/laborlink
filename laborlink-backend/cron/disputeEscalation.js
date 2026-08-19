@@ -4,12 +4,23 @@ const Worker = require('../models/Worker');
 const Site = require('../models/Site');
 const Contractor = require('../models/Contractor');
 const { sendSMS } = require('../utils/smsService');
+const { autoReviewDispute } = require('../services/disputeService');
 
 async function checkDisputeEscalations() {
   console.log('⚖️ Running dispute escalation check...');
   const now = new Date();
 
   try {
+    // ── Step 0: pending_auto_review → auto-review → supervisor ──
+    const autoReviewDisputes = await Dispute.find({
+      status: 'pending_auto_review',
+      currentDeadline: { $lt: now },
+    });
+
+    for (const dispute of autoReviewDisputes) {
+      await autoReviewDispute(dispute.disputeId);
+    }
+
     // ── Step 1: pending_supervisor → pending_manager ──────
     const supervisorDisputes = await Dispute.find({
       status: 'pending_supervisor',
@@ -105,7 +116,7 @@ async function checkDisputeEscalations() {
       console.log(`🏛️ Dispute ${dispute.disputeId} escalated to govt. Ref: ${govtReference}`);
     }
 
-    console.log(`✅ Escalation check done. Supervisor: ${supervisorDisputes.length}, Manager: ${managerDisputes.length}`);
+    console.log(`✅ Escalation check done. Auto-review: ${autoReviewDisputes.length}, Supervisor: ${supervisorDisputes.length}, Manager: ${managerDisputes.length}`);
 
   } catch (err) {
     console.error('❌ Escalation cron error:', err);

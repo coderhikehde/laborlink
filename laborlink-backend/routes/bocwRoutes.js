@@ -10,8 +10,8 @@ router.get('/site/:siteId', async (req, res) => {
   try {
     const site = await Site.findOne({ siteId: req.params.siteId });
 
-    // Get all workers on this site
-    const workers = await Worker.find({ currentSiteId: req.params.siteId })
+    // Get all workers on this site (assignedWorkers is the source of truth)
+    const workers = await Worker.find({ workerId: { $in: site?.assignedWorkers || [] } })
       .select('workerId name bocwDays bocwEnrolled bocwMilestonesTriggered phone')
       .sort({ bocwDays: -1 });
 
@@ -58,8 +58,9 @@ router.get('/site/:siteId', async (req, res) => {
 router.post('/notify-approaching/:siteId', async (req, res) => {
   try {
     // Find workers between 80-89 days
+    const site = await Site.findOne({ siteId: req.params.siteId });
     const workers = await Worker.find({
-      currentSiteId: req.params.siteId,
+      workerId: { $in: site?.assignedWorkers || [] },
       bocwDays: { $gte: 80, $lte: 89 },
     });
 

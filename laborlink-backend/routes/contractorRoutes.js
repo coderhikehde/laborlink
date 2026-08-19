@@ -52,7 +52,7 @@ router.post('/register', async (req, res) => {
       gstin,
       phone,
       email,
-      password: hashedPassword,
+      passwordHash: hashedPassword,
       trustScore: 3.0,
       gstinVerified: false,
       isBlacklisted: false,
@@ -78,13 +78,15 @@ router.post('/register', async (req, res) => {
 // ─── POST /api/contractor/login ───────────────────────────
 router.post('/login', async (req, res) => {
   try {
-    const { phone, password } = req.body;
-    const contractor = await Contractor.findOne({ phone });
+    const { phone, email, password } = req.body;
+    const contractor = await Contractor.findOne(
+      phone ? { phone } : { email }
+    );
     if (!contractor) {
       return res.status(404).json({ success: false, error: 'Contractor not found' });
     }
 
-    const valid = await bcrypt.compare(password, contractor.password || '');
+    const valid = await bcrypt.compare(password, contractor.passwordHash || '');
     if (!valid) {
       return res.status(401).json({ success: false, error: 'Wrong password' });
     }
@@ -191,15 +193,15 @@ router.get('/dashboard/:contractorId', async (req, res) => {
     const sites = await Site.find({ contractorId: req.params.contractorId, isActive: true });
     const siteIds = sites.map(s => s.siteId);
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const tomorrowDate = new Date();
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const tomorrowStr = tomorrowDate.toISOString().slice(0, 10);
 
     // Today's wage bill
     const todayWages = await Wages.find({
       siteId: { $in: siteIds },
-      date: { $gte: today, $lt: tomorrow },
+      date: { $gte: todayStr, $lt: tomorrowStr },
     });
     const todayWageBill = todayWages.reduce((s, w) => s + (w.netPay || 0), 0);
 
@@ -216,8 +218,9 @@ router.get('/dashboard/:contractorId', async (req, res) => {
     });
 
     // Worker count
+    const assignedIds = [...new Set(sites.flatMap(s => s.assignedWorkers || []))];
     const workerCount = await Worker.countDocuments({
-      currentSiteId: { $in: siteIds },
+      workerId: { $in: assignedIds },
       isActive: true,
     });
 

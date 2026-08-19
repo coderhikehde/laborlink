@@ -13,10 +13,10 @@ const server = http.createServer(app);
 
 const io = socketIo(server, {
   cors: {
-    origin: [
-      process.env.FRONTEND_URL || 'http://localhost:5173',
-      'http://localhost:5173'
-    ],
+    origin: (origin, cb) => {
+      const allowed = !origin || origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+      cb(null, allowed);
+    },
     methods: ['GET', 'POST']
   }
 });
@@ -28,10 +28,10 @@ connectDB();
 
 app.use(helmet({ crossOriginEmbedderPolicy: false }));
 app.use(cors({
-  origin: [
-    process.env.FRONTEND_URL || 'http://localhost:5173',
-    'http://localhost:5173'
-  ],
+  origin: (origin, cb) => {
+    const allowed = !origin || origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1');
+    cb(null, allowed);
+  },
   credentials: true
 }));
 
@@ -99,6 +99,7 @@ app.use('/api/govt',        require('./routes/govtRoutes'));
 const { startQRCron }             = require('./cron/generateDailyQR');
 const { startPaymentReminderCron } = require('./cron/paymentReminder');
 const { startGhostWorkerAuditCron } = require('./cron/ghostWorkerAudit');
+const { startDisputeEscalationCron } = require('./cron/disputeEscalation');
 
 // ─── 404 ─────────────────────────────────────────────────
 app.use((req, res) => {
@@ -120,6 +121,7 @@ server.listen(PORT, () => {
   startQRCron();
   startPaymentReminderCron(io);
   startGhostWorkerAuditCron(io);
+  startDisputeEscalationCron();
 });
 
 module.exports = { app, io };

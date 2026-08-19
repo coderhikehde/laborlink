@@ -69,7 +69,7 @@ async function recalculateContractorRatings(contractorId) {
     // Notify workers on active sites
     const activeSites = await Site.find({ contractorId });
     for (const site of activeSites) {
-      const workers = await Worker.find({ currentSiteId: site.siteId });
+      const workers = await Worker.find({ workerId: { $in: site.assignedWorkers || [] } });
       for (const worker of workers) {
         await sendSMS(worker.phone,
           `LaborLink alert: Aapke contractor ko blacklist kiya gaya hai. ` +

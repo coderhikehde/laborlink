@@ -7,14 +7,14 @@ const { sendSMS } = require('../utils/smsService');
 // ─── GET /api/payments/today/:siteId ─────────────────────
 router.get('/today/:siteId', async (req, res) => {
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const tomorrowDate = new Date();
+    tomorrowDate.setUTCDate(tomorrowDate.getUTCDate() + 1);
+    const tomorrowStr = tomorrowDate.toISOString().slice(0, 10);
 
     const wages = await Wages.find({
       siteId: req.params.siteId,
-      date: { $gte: today, $lt: tomorrow },
+      date: { $gte: todayStr, $lt: tomorrowStr },
       paymentStatus: 'pending',
     });
 
@@ -38,7 +38,7 @@ router.get('/today/:siteId', async (req, res) => {
     res.json({
       success: true,
       siteId: req.params.siteId,
-      date: today,
+      date: todayStr,
       payments: enriched,
       totalDue,
       count: enriched.length,
@@ -121,13 +121,16 @@ router.post('/hold', async (req, res) => {
 // ─── GET /api/payments/invoice/:siteId/:date ─────────────
 router.get('/invoice/:siteId/:date', async (req, res) => {
   try {
-    const date = new Date(req.params.date);
+    const date = new Date(req.params.date + 'T00:00:00.000Z');
     const nextDay = new Date(date);
-    nextDay.setDate(nextDay.getDate() + 1);
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+
+    const dateStr    = date.toISOString().slice(0, 10);
+    const nextDayStr = nextDay.toISOString().slice(0, 10);
 
     const wages = await Wages.find({
       siteId: req.params.siteId,
-      date: { $gte: date, $lt: nextDay },
+      date: { $gte: dateStr, $lt: nextDayStr },
       paymentStatus: 'paid',
     });
 

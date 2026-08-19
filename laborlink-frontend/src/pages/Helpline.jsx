@@ -1,282 +1,110 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import axios from 'axios';
+import { useWorker } from '../context/WorkerContext';
 
-const API = 'http://localhost:5000/api';
-const WORKER_ID = 'LL-KA-BLR-000001';
-const WORKER_PHONE = '9653177137';
+const EMERGENCY_CONTACTS = [
+  { label: 'Police', number: '100', icon: '👮' },
+  { label: 'Ambulance', number: '108', icon: '🚑' },
+  { label: 'Fire', number: '101', icon: '🚒' },
+  { label: 'Labor Helpline', number: '1800-XXX-XXXX', icon: '📞' },
+  { label: 'BOCW Board', number: '1800-XXX-XXXX', icon: '🏛️' },
+];
 
-const MENU_ITEMS = [
-  {
-    id: 'wages',
-    icon: '📋',
-    label: 'Kaam ka Hisaab',
-    sublabel: 'Earnings & wage history',
-    color: 'bg-blue-500',
-    action: 'navigate',
-    path: '/app/wages',
-  },
-  {
-    id: 'bocw',
-    icon: '🏗️',
-    label: 'BOCW Status',
-    sublabel: 'Benefits & progress',
-    color: 'bg-green-500',
-    action: 'navigate',
-    path: '/app/benefits',
-  },
-  {
-    id: 'dispute',
-    icon: '⚠️',
-    label: 'Vivad Darj Karein',
-    sublabel: 'Raise a wage dispute',
-    color: 'bg-orange-500',
-    action: 'navigate',
-    path: '/app/dispute',
-  },
-  {
-    id: 'advance',
-    icon: '💰',
-    label: 'Advance Maangein',
-    sublabel: 'Request wage advance',
-    color: 'bg-purple-500',
-    action: 'navigate',
-    path: '/app/advance',
-  },
-  {
-    id: 'sos',
-    icon: '🚨',
-    label: 'SOS Emergency',
-    sublabel: 'Immediate help',
-    color: 'bg-red-600',
-    action: 'sos',
-  },
-  {
-    id: 'callback',
-    icon: '📞',
-    label: 'Agent se Baat Karein',
-    sublabel: '30 min mein callback',
-    color: 'bg-teal-500',
-    action: 'callback',
-  },
+const WORKER_RIGHTS = [
+  'Minimum wage protection under BOCW Act',
+  'Free medical treatment at government hospitals',
+  'Accident insurance up to ₹2,00,000',
+  'Children scholarship (₹3,000/year)',
+  'Tool allowance (₹2,000)',
+  'Paid leave and rest day benefits',
+  'Safe working conditions',
+  'Protection against wrongful dismissal',
+];
+
+const SMS_COMMANDS = [
+  { keyword: 'STATUS', desc: 'Apna wage aur attendance check karo' },
+  { keyword: 'VIVAD', desc: 'Wage dispute file karo' },
+  { keyword: 'SKILL mason', desc: 'Apna skill update karo' },
+  { keyword: 'STOP', desc: 'SMS band karo' },
 ];
 
 export default function Helpline() {
-  const navigate = useNavigate();
-  const [showCallback, setShowCallback] = useState(false);
-  const [showSOS, setShowSOS] = useState(false);
-  const [callbackDone, setCallbackDone] = useState(false);
-  const [SOSDone, setSOSDone] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const { worker } = useWorker();
+  const [showRights, setShowRights] = useState(false);
 
-  async function handleCallback() {
-    setLoading(true);
-    try {
-      await axios.post(`${API}/helpline/callback-request`, {
-        workerId: WORKER_ID,
-        phone: WORKER_PHONE,
-        language: 'hindi',
-      });
-      setCallbackDone(true);
-    } catch (err) {
-      alert('Request fail hua. Dobara try karein.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSOS() {
-    setLoading(true);
-    try {
-      await axios.post(`${API}/sos/trigger`, {
-        workerId: WORKER_ID,
-        triggerMethod: 'manual_button',
-      });
-      setSOSDone(true);
-    } catch (err) {
-      alert('SOS fail hua. Dobara try karein.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function handleAction(item) {
-    if (item.action === 'navigate') {
-      navigate(item.path);
-    } else if (item.action === 'sos') {
-      setShowSOS(true);
-    } else if (item.action === 'callback') {
-      setShowCallback(true);
-    }
+  function callNumber(num) {
+    window.location.href = `tel:${num.replace(/[^0-9+]/g, '')}`;
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-orange-500 to-amber-500 px-4 py-6 text-white">
-        <button onClick={() => navigate(-1)} className="text-white opacity-80 mb-3 block">
-          ← Wapas
-        </button>
-        <h1 className="text-2xl font-bold">🎧 LaborLink Helpline</h1>
-        <p className="text-orange-100 text-sm mt-1">
-          Aapki madad ke liye hum hamesha yahan hain
-        </p>
-        <div className="mt-3 bg-white bg-opacity-20 rounded-xl p-3">
-          <p className="text-sm font-medium">📞 Toll Free: 1800-XXX-XXXX</p>
-          <p className="text-xs opacity-80">SMS: 56767 | 24x7 Available</p>
-        </div>
-      </div>
+    <div className="px-4 pt-4 pb-4">
+      <h1 className="text-2xl font-bold text-gray-800 mb-4">📞 Helpline</h1>
 
-      <div className="p-4 max-w-md mx-auto">
-        {/* IVR Menu */}
-        <p className="text-sm font-bold text-gray-500 mb-3 uppercase tracking-wide">
-          Kya chahiye aapko?
-        </p>
-
-        <div className="grid grid-cols-2 gap-3 mb-6">
-          {MENU_ITEMS.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => handleAction(item)}
-              className={`${item.color} text-white rounded-2xl p-4 text-left shadow-md hover:opacity-90 transition active:scale-95`}
-            >
-              <div className="text-3xl mb-2">{item.icon}</div>
-              <p className="font-bold text-sm leading-tight">{item.label}</p>
-              <p className="text-xs opacity-80 mt-1">{item.sublabel}</p>
+      {/* Emergency */}
+      <div className="bg-red-50 rounded-2xl p-4 border border-red-200 mb-4">
+        <h3 className="font-bold text-red-800 mb-3">🆘 Emergency Contacts</h3>
+        <div className="grid grid-cols-2 gap-2">
+          {EMERGENCY_CONTACTS.map((c, i) => (
+            <button key={i} onClick={() => callNumber(c.number)}
+              className="bg-white rounded-xl p-3 flex items-center gap-2 hover:shadow-md transition border border-red-100">
+              <span className="text-xl">{c.icon}</span>
+              <div className="text-left">
+                <p className="text-sm font-bold text-gray-800">{c.label}</p>
+                <p className="text-xs text-blue-600">{c.number}</p>
+              </div>
             </button>
           ))}
         </div>
+      </div>
 
-        {/* SMS Commands */}
-        <div className="bg-white rounded-2xl shadow p-4 mb-4">
-          <h3 className="font-bold text-gray-800 mb-3">📱 SMS Commands (56767)</h3>
-          <div className="space-y-2">
-            {[
-              { cmd: 'VIVAD [ID]',  desc: 'Vivad darj karein' },
-              { cmd: 'STATUS [ID]', desc: 'Vivad status jaanein' },
-              { cmd: 'SKILL',       desc: 'Free training info' },
-              { cmd: 'STOP',        desc: 'SMS band karein' },
-              { cmd: '1',           desc: 'Haan / Accept' },
-              { cmd: '2',           desc: 'Nahin / Decline / SOS' },
-            ].map(({ cmd, desc }) => (
-              <div key={cmd} className="flex items-center gap-3">
-                <span className="bg-gray-100 text-gray-700 text-xs font-mono px-2 py-1 rounded font-bold min-w-[100px]">
-                  {cmd}
-                </span>
-                <span className="text-sm text-gray-600">{desc}</span>
-              </div>
-            ))}
-          </div>
+      {/* Callback Request */}
+      <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-4">
+        <h3 className="font-bold text-gray-800 mb-2">📱 Request Callback</h3>
+        <p className="text-xs text-gray-500 mb-3">Hum aapko wapas call karenge</p>
+        <button onClick={async () => {
+          try {
+            await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/helpline/callback-request`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ workerId: worker?.workerId || 'LL-KA-BLR-000001', phone: worker?.phone }),
+            });
+            alert('Callback request bhej di! Jald call aayega.');
+          } catch { alert('Network error'); }
+        }}
+          className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition">
+          📞 Request Callback
+        </button>
+      </div>
+
+      {/* SMS Commands */}
+      <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 mb-4">
+        <h3 className="font-bold text-gray-800 mb-3">💬 SMS Commands (Feature Phone)</h3>
+        <div className="space-y-2">
+          {SMS_COMMANDS.map((c, i) => (
+            <div key={i} className="flex items-center gap-3 bg-gray-50 rounded-xl p-3">
+              <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded-lg text-xs font-mono font-bold">{c.keyword}</span>
+              <p className="text-sm text-gray-600">{c.desc}</p>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* Callback Modal */}
-      {showCallback && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 z-50 flex items-end">
-          <div className="bg-white w-full rounded-t-3xl p-6">
-            <div className="flex justify-center mb-4">
-              <div className="w-10 h-1 bg-gray-300 rounded-full" />
-            </div>
-
-            {callbackDone ? (
-              <div className="text-center py-6">
-                <div className="text-5xl mb-3">✅</div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">
-                  Request Darj Ho Gayi!
-                </h2>
-                <p className="text-gray-500 mb-2">
-                  30 minute mein agent call karega
-                </p>
-                <p className="text-sm text-gray-400">
-                  Phone paas rakhiye
-                </p>
-                <button
-                  onClick={() => { setShowCallback(false); setCallbackDone(false); }}
-                  className="mt-6 bg-orange-500 text-white px-8 py-3 rounded-2xl font-bold"
-                >
-                  Theek Hai
-                </button>
-              </div>
-            ) : (
-              <div className="text-center">
-                <div className="text-5xl mb-3">📞</div>
-                <h2 className="text-xl font-bold text-gray-800 mb-2">
-                  Agent se Baat Karein
-                </h2>
-                <p className="text-gray-500 mb-6">
-                  30 minute mein callback milegi
-                </p>
-                <div className="bg-orange-50 rounded-2xl p-4 mb-6 text-left space-y-2 text-sm text-orange-700">
-                  <p>✅ Hindi mein baat kar sakte hain</p>
-                  <p>✅ Bilkul free hai</p>
-                  <p>✅ Koi bhi sawaal pooch sakte hain</p>
-                </div>
-                <button
-                  onClick={handleCallback}
-                  disabled={loading}
-                  className="w-full bg-teal-500 text-white py-4 rounded-2xl font-bold text-lg disabled:opacity-50"
-                >
-                  {loading ? '⏳ Request ho rahi hai...' : '📞 Callback Request Karein'}
-                </button>
-                <button
-                  onClick={() => setShowCallback(false)}
-                  className="mt-3 w-full text-gray-400 py-2"
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-          </div>
+      {/* Worker Rights */}
+      <button onClick={() => setShowRights(!showRights)}
+        className="w-full bg-white rounded-2xl p-4 shadow-sm border border-gray-100 text-left mb-4">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-gray-800">⚖️ Aapke Adhikaar (Rights)</h3>
+          <span className="text-gray-400">{showRights ? '▼' : '▶'}</span>
         </div>
-      )}
-
-      {/* SOS Modal */}
-      {showSOS && (
-        <div className="fixed inset-0 bg-black bg-opacity-80 z-50 flex items-center justify-center p-6">
-          <div className="bg-white rounded-3xl overflow-hidden w-full max-w-sm">
-            <div className="bg-red-600 p-6 text-center">
-              <div className="text-5xl mb-2">🚨</div>
-              <h2 className="text-2xl font-bold text-white">SOS Emergency</h2>
-            </div>
-            <div className="p-6">
-              {SOSDone ? (
-                <div className="text-center">
-                  <div className="text-4xl mb-3">✅</div>
-                  <p className="font-bold text-gray-800 mb-2">Madad Aa Rahi Hai!</p>
-                  <p className="text-sm text-gray-500 mb-4">
-                    Emergency contacts ko alert bheja gaya
-                  </p>
-                  <button
-                    onClick={() => { setShowSOS(false); setSOSDone(false); }}
-                    className="bg-gray-100 text-gray-700 px-6 py-2 rounded-xl"
-                  >
-                    Wapas
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <p className="text-center text-gray-600 mb-6">
-                    ⚠️ Emergency ke liye hi use karein
-                  </p>
-                  <button
-                    onClick={handleSOS}
-                    disabled={loading}
-                    className="w-full bg-red-600 text-white py-4 rounded-2xl font-bold text-lg mb-3 disabled:opacity-50"
-                  >
-                    {loading ? '⏳ Bhej raha hai...' : '🚨 Haan, Emergency Hai'}
-                  </button>
-                  <button
-                    onClick={() => setShowSOS(false)}
-                    className="w-full bg-gray-100 text-gray-700 py-3 rounded-2xl font-bold"
-                  >
-                    Cancel
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+        {showRights && (
+          <ul className="mt-3 space-y-2">
+            {WORKER_RIGHTS.map((r, i) => (
+              <li key={i} className="flex items-start gap-2 text-sm text-gray-600">
+                <span className="text-green-500 mt-0.5">✓</span>{r}
+              </li>
+            ))}
+          </ul>
+        )}
+      </button>
     </div>
   );
 }

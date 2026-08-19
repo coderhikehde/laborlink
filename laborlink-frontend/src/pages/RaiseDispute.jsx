@@ -1,387 +1,242 @@
-import { useState, useEffect, useRef } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
-import axios from 'axios';
-
-const API = 'http://localhost:5000/api';
-const WORKER_ID = 'LL-KA-BLR-000001'; // For demo
+import { useState, useRef, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { useWorker } from '../context/WorkerContext';
+import { disputeAPI } from '../services/api';
+import DisputeTimer from '../components/DisputeTimer';
 
 const REASONS = [
-  { id: 'wrong_amount', emoji: '💰', label: 'Amount galat hai', sublabel: 'Amount wrong' },
-  { id: 'payment_not_received', emoji: '❌', label: 'Payment nahi mili', sublabel: 'Payment not received' },
-  { id: 'wrong_deduction', emoji: '✂️', label: 'Deduction galat tha', sublabel: 'Wrong deduction' },
-  { id: 'overtime_missing', emoji: '⏰', label: 'Overtime nahi mila', sublabel: 'Overtime missing' },
-  { id: 'night_bonus_missing', emoji: '🌙', label: 'Raat ka bonus nahi mila', sublabel: 'Night bonus missing' },
+  { value: 'wrong_amount', label: '💰 Payment amount galat hai' },
+  { value: 'payment_not_received', label: '❌ Payment hi nahi mili' },
+  { value: 'wrong_deduction', label: '✂️ Deduction galat tha' },
+  { value: 'overtime_missing', label: '⏰ Overtime ka paisa nahi mila' },
+  { value: 'night_bonus_missing', label: '🌙 Night bonus nahi mila' },
+  { value: 'other', label: '📝 Other reason' },
+];
+
+const ESCALATION_STEPS = [
+  { status: 'pending_auto_review', label: 'Auto Review', time: '2 hours', icon: '🤖' },
+  { status: 'pending_supervisor', label: 'Supervisor', time: '4 hours', icon: '👷' },
+  { status: 'pending_manager', label: 'Manager', time: '24 hours', icon: '👔' },
+  { status: 'govt_escalated', label: 'Government', time: 'Final', icon: '🏛️' },
 ];
 
 export default function RaiseDispute() {
-  const [searchParams] = useSearchParams();
+  const { worker } = useWorker();
+  const location = useLocation();
   const navigate = useNavigate();
-  const [step, setStep] = useState(1);
-  const [receipts, setReceipts] = useState([]);
-  const [selectedReceipt, setSelectedReceipt] = useState(null);
-  const [selectedReason, setSelectedReason] = useState(null);
-  const [anonymous, setAnonymous] = useState(false);
-  const [voiceBlob, setVoiceBlob] = useState(null);
-  const [recording, setRecording] = useState(false);
-  const [recordingTime, setRecordingTime] = useState(0);
+  const [tab, setTab] = useState('file');
+  const [disputes, setDisputes] = useState([]);
+  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState(null);
-  const mediaRef = useRef(null);
-  const timerRef = useRef(null);
+  const [message, setMessage] = useState('');
+  const [voiceNote, setVoiceNote] = useState(null);
+  const [recording, setRecording] = useState(false);
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
 
-  useEffect(() => {
-    fetchReceipts();
-    const prefilledReceipt = searchParams.get('receiptId');
-    if (prefilledReceipt) setSelectedReceipt(prefilledReceipt);
-  }, []);
+  const prefill = location.state?.receipt || {};
+  const [form, setForm] = useState({
+    reason: '', disputedAmount: prefill.netPay || '', description: '',
+    anonymous: false, receiptId: prefill.receiptId || '',
+  });
 
-  async function fetchReceipts() {
+  useEffect(() => { if (tab === 'history') fetchDisputes(); }, [tab]);
+
+  async function fetchDisputes() {
+    setLoading(true);
     try {
-      const res = await axios.get(`${API}/wages/${WORKER_ID}`);
-      setReceipts(res.data.wages || res.data || []);
-    } catch (err) {
-      console.error('Failed to fetch receipts:', err);
-    }
+      const id = worker?.workerId || 'LL-KA-BLR-000001';
+      const res = await disputeAPI.getByWorker(id);
+      setDisputes(res.data?.disputes || res.data || []);
+    } catch { setDisputes([]); } finally { setLoading(false); }
   }
 
   async function startRecording() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      const chunks = [];
-      mr.ondataavailable = (e) => chunks.push(e.data);
-      mr.onstop = () => {
-        const blob = new Blob(chunks, { type: 'audio/webm' });
-        setVoiceBlob(blob);
+      const mediaRecorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = mediaRecorder;
+      audioChunksRef.current = [];
+
+      mediaRecorder.ondataavailable = (e) => audioChunksRef.current.push(e.data);
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        setVoiceNote(blob);
         stream.getTracks().forEach(t => t.stop());
       };
-      mr.start();
-      mediaRef.current = mr;
+
+      mediaRecorder.start();
       setRecording(true);
-      setRecordingTime(0);
-      timerRef.current = setInterval(() => {
-        setRecordingTime(t => {
-          if (t >= 60) { stopRecording(); return 60; }
-          return t + 1;
-        });
-      }, 1000);
-    } catch (err) {
-      alert('Microphone access denied');
-    }
+    } catch { alert('Microphone access dena hoga'); }
   }
 
   function stopRecording() {
-    if (mediaRef.current) mediaRef.current.stop();
-    clearInterval(timerRef.current);
+    mediaRecorderRef.current?.stop();
     setRecording(false);
   }
 
   async function handleSubmit() {
-    if (!selectedReceipt || !selectedReason) return;
-    setSubmitting(true);
+    if (!form.reason || !form.disputedAmount) { setMessage('Reason aur amount zaroori hai'); return; }
+    setSubmitting(true); setMessage('');
     try {
-      // Convert voice blob to base64 for demo
-      let voiceNoteUrl = null;
-      if (voiceBlob) {
-        const reader = new FileReader();
-        voiceNoteUrl = await new Promise((resolve) => {
-          reader.onloadend = () => resolve(reader.result);
-          reader.readAsDataURL(voiceBlob);
-        });
-      }
-
-      const res = await axios.post(`${API}/disputes/create`, {
-        receiptId: selectedReceipt,
-        workerId: WORKER_ID,
-        reason: selectedReason,
-        anonymous,
-        voiceNoteUrl,
-      });
-
-      setResult(res.data);
-    } catch (err) {
-      alert('Error filing dispute: ' + (err.response?.data?.error || err.message));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  // ── Success Screen ─────────────────────────────────────
-  if (result?.success) {
-    return (
-      <div className="min-h-screen bg-gradient-to-b from-green-50 to-white flex flex-col items-center justify-center p-6">
-        <div className="text-6xl mb-4">✅</div>
-        <h1 className="text-2xl font-bold text-green-700 mb-2">Vivad Darj Ho Gaya!</h1>
-        <p className="text-gray-600 mb-6 text-center">Your dispute has been filed successfully.</p>
-        <div className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-sm text-center">
-          <p className="text-sm text-gray-500 mb-1">Reference Number</p>
-          <p className="text-2xl font-bold text-orange-600 mb-4">{result.disputeId}</p>
-          <div className="bg-orange-50 rounded-xl p-4 text-left space-y-2 text-sm text-gray-600">
-            <p>⏱ 2 ghante mein auto-review hoga</p>
-            <p>📱 SMS aapke phone pe aayega</p>
-            <p>📋 Status: SMS karein STATUS {result.disputeId} 56767 pe</p>
-          </div>
-        </div>
-        <button
-          onClick={() => navigate('/')}
-          className="mt-6 bg-orange-500 text-white px-8 py-3 rounded-2xl font-semibold hover:bg-orange-600 transition"
-        >
-          🏠 Ghar Wapas
-        </button>
-      </div>
-    );
+      const payload = {
+        workerId: worker?.workerId || 'LL-KA-BLR-000001',
+        reason: form.reason,
+        disputedAmount: Number(form.disputedAmount),
+        description: form.description,
+        anonymous: form.anonymous,
+        receiptId: form.receiptId || undefined,
+      };
+      await disputeAPI.create(payload);
+      setMessage('✅ Dispute file ho gaya!');
+      setForm({ reason: '', disputedAmount: '', description: '', anonymous: false, receiptId: '' });
+      setVoiceNote(null);
+    } catch (err) { setMessage('❌ ' + (err.response?.data?.message || 'Error')); }
+    finally { setSubmitting(false); }
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white shadow-sm px-4 py-4 flex items-center gap-3">
-        <button onClick={() => step > 1 ? setStep(step - 1) : navigate(-1)}
-          className="text-gray-500 hover:text-gray-700 text-xl">
-          ←
+    <div className="px-4 pt-4 pb-4">
+      <h1 className="text-2xl font-bold text-gray-800 mb-4">⚖️ Wage Dispute</h1>
+
+      <div className="flex gap-2 mb-4">
+        <button onClick={() => setTab('file')}
+          className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition ${tab === 'file' ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
+          📝 File Dispute
         </button>
-        <div>
-          <h1 className="font-bold text-gray-800">Vivad Darj Karein</h1>
-          <p className="text-xs text-gray-500">Raise a Dispute</p>
-        </div>
+        <button onClick={() => { setTab('history'); fetchDisputes(); }}
+          className={`flex-1 py-2.5 rounded-xl text-sm font-bold transition ${tab === 'history' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
+          📋 My Disputes ({disputes.length})
+        </button>
       </div>
 
-      {/* Progress Bar */}
-      <div className="bg-white px-4 pb-4">
-        <div className="flex gap-1 mt-3">
-          {[1, 2, 3, 4, 5].map(s => (
-            <div key={s} className={`h-1 flex-1 rounded-full transition-all ${s <= step ? 'bg-orange-500' : 'bg-gray-200'}`} />
-          ))}
-        </div>
-        <p className="text-xs text-gray-400 mt-1">Step {step} of 5</p>
-      </div>
-
-      <div className="p-4 max-w-md mx-auto">
-
-        {/* ── Step 1: Receipt Selection ───────────────────── */}
-        {step === 1 && (
-          <div>
-            <h2 className="text-lg font-bold text-gray-800 mb-1">Receipt chunein</h2>
-            <p className="text-sm text-gray-500 mb-4">Konsi payment ka vivad hai?</p>
-            <div className="space-y-3">
-              {receipts.length === 0 && (
-                <p className="text-gray-400 text-center py-8">Koi receipt nahi mili</p>
-              )}
-              {receipts.map((r) => (
-                <button
-                  key={r.receiptId}
-                  onClick={() => setSelectedReceipt(r.receiptId)}
-                  className={`w-full text-left p-4 rounded-2xl border-2 transition ${
-                    selectedReceipt === r.receiptId
-                      ? 'border-orange-500 bg-orange-50'
-                      : 'border-gray-200 bg-white'
-                  }`}
-                >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <p className="font-semibold text-gray-800">{r.receiptId}</p>
-                      <p className="text-xs text-gray-500">{r.date}</p>
-                      <p className="text-xs text-gray-500">{r.siteId}</p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-lg font-bold text-green-600">₹{r.netPay}</p>
-                      <span className={`text-xs px-2 py-0.5 rounded-full ${
-                        r.paymentStatus === 'paid'
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-yellow-100 text-yellow-700'
-                      }`}>
-                        {r.paymentStatus}
-                      </span>
-                    </div>
-                  </div>
-                </button>
+      {tab === 'file' && (
+        <div className="space-y-3">
+          <div className="bg-blue-50 rounded-2xl p-4 border border-blue-100">
+            <h3 className="font-bold text-blue-800 text-sm mb-2">How disputes work</h3>
+            <div className="flex gap-1">
+              {ESCALATION_STEPS.map((s, i) => (
+                <div key={i} className="flex-1 text-center">
+                  <span className="text-lg">{s.icon}</span>
+                  <p className="text-xs font-semibold text-gray-700 mt-1">{s.label}</p>
+                  <p className="text-xs text-gray-400">{s.time}</p>
+                </div>
               ))}
             </div>
-            <button
-              onClick={() => setStep(2)}
-              disabled={!selectedReceipt}
-              className="mt-6 w-full bg-orange-500 text-white py-3 rounded-2xl font-semibold disabled:opacity-40 hover:bg-orange-600 transition"
-            >
-              Aage →
-            </button>
           </div>
-        )}
 
-        {/* ── Step 2: Reason ──────────────────────────────── */}
-        {step === 2 && (
-          <div>
-            <h2 className="text-lg font-bold text-gray-800 mb-1">Kaaran chunein</h2>
-            <p className="text-sm text-gray-500 mb-4">Kya problem hai?</p>
-            <div className="space-y-3">
-              {REASONS.map((r) => (
-                <button
-                  key={r.id}
-                  onClick={() => setSelectedReason(r.id)}
-                  className={`w-full text-left p-4 rounded-2xl border-2 transition flex items-center gap-4 ${
-                    selectedReason === r.id
-                      ? 'border-orange-500 bg-orange-50'
-                      : 'border-gray-200 bg-white'
-                  }`}
-                >
-                  <span className="text-3xl">{r.emoji}</span>
-                  <div>
-                    <p className="font-semibold text-gray-800">{r.label}</p>
-                    <p className="text-xs text-gray-500">{r.sublabel}</p>
-                  </div>
-                </button>
-              ))}
+          {prefill.receiptId && (
+            <div className="bg-green-50 rounded-xl p-3 border border-green-200 text-sm text-green-700">
+              Receipt: {prefill.receiptId} — ₹{prefill.netPay}
             </div>
-            <button
-              onClick={() => setStep(3)}
-              disabled={!selectedReason}
-              className="mt-6 w-full bg-orange-500 text-white py-3 rounded-2xl font-semibold disabled:opacity-40 hover:bg-orange-600 transition"
-            >
-              Aage →
-            </button>
-          </div>
-        )}
+          )}
 
-        {/* ── Step 3: Voice Note ──────────────────────────── */}
-        {step === 3 && (
-          <div>
-            <h2 className="text-lg font-bold text-gray-800 mb-1">Voice Note (optional)</h2>
-            <p className="text-sm text-gray-500 mb-6">Apni baat record karein (max 60 seconds)</p>
-            <div className="bg-white rounded-2xl shadow p-6 text-center">
-              {!voiceBlob ? (
-                <>
-                  {recording ? (
-                    <div>
-                      <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4 animate-pulse">
-                        <span className="text-3xl">🎤</span>
-                      </div>
-                      <p className="text-red-500 font-bold text-lg mb-2">{recordingTime}s / 60s</p>
-                      <button
-                        onClick={stopRecording}
-                        className="bg-red-500 text-white px-6 py-2 rounded-xl font-semibold hover:bg-red-600 transition"
-                      >
-                        ⏹ Stop
-                      </button>
-                    </div>
-                  ) : (
-                    <div>
-                      <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                        <span className="text-3xl">🎤</span>
-                      </div>
-                      <p className="text-gray-500 mb-4 text-sm">Record karein apni shikayat</p>
-                      <button
-                        onClick={startRecording}
-                        className="bg-orange-500 text-white px-6 py-2 rounded-xl font-semibold hover:bg-orange-600 transition"
-                      >
-                        🎤 Record Shuru Karein
-                      </button>
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div>
-                  <div className="text-5xl mb-3">✅</div>
-                  <p className="text-green-600 font-semibold mb-2">Voice note recorded!</p>
-                  <p className="text-gray-500 text-sm mb-4">{recordingTime} seconds</p>
-                  <audio controls src={URL.createObjectURL(voiceBlob)} className="w-full mb-3" />
-                  <button
-                    onClick={() => { setVoiceBlob(null); setRecordingTime(0); }}
-                    className="text-red-500 text-sm underline"
-                  >
-                    Delete karo
+          <div className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Reason *</label>
+              <select value={form.reason} onChange={e => setForm({ ...form, reason: e.target.value })}
+                className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-red-500">
+                <option value="">Select reason</option>
+                {REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Disputed Amount (₹) *</label>
+              <input type="number" value={form.disputedAmount} onChange={e => setForm({ ...form, disputedAmount: e.target.value })}
+                placeholder="Kitna paisa kam mila?" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-red-500" />
+            </div>
+
+            {form.receiptId && (
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Receipt ID</label>
+                <input type="text" value={form.receiptId} readOnly
+                  className="w-full bg-gray-50 border-2 border-gray-100 rounded-xl p-3 text-gray-500" />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Description (Optional)</label>
+              <textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })}
+                placeholder="Kya hua tha? Detail mein batao..."
+                className="w-full border-2 border-gray-200 rounded-xl p-3 h-24 resize-none focus:outline-none focus:border-red-500" />
+            </div>
+
+            {/* Voice Note */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Voice Note (Optional)</label>
+              <div className="flex gap-2">
+                {!recording && !voiceNote && (
+                  <button onClick={startRecording}
+                    className="flex-1 bg-gray-100 text-gray-700 py-3 rounded-xl text-sm font-semibold hover:bg-gray-200 transition">
+                    🎤 Record Voice Note
                   </button>
-                </div>
-              )}
+                )}
+                {recording && (
+                  <button onClick={stopRecording}
+                    className="flex-1 bg-red-100 text-red-700 py-3 rounded-xl text-sm font-semibold animate-pulse">
+                    ⏹ Stop Recording
+                  </button>
+                )}
+                {voiceNote && !recording && (
+                  <div className="flex-1 bg-green-50 text-green-700 py-3 rounded-xl text-sm font-semibold text-center">
+                    ✅ Voice note recorded ({Math.round(voiceNote.size / 1024)}KB)
+                    <button onClick={() => setVoiceNote(null)} className="ml-2 text-red-500 text-xs">✕ Remove</button>
+                  </div>
+                )}
+              </div>
             </div>
-            <button
-              onClick={() => setStep(4)}
-              className="mt-6 w-full bg-orange-500 text-white py-3 rounded-2xl font-semibold hover:bg-orange-600 transition"
-            >
-              Aage →
-            </button>
-            <button
-              onClick={() => setStep(4)}
-              className="mt-2 w-full text-gray-400 py-2 text-sm"
-            >
-              Skip karein →
-            </button>
-          </div>
-        )}
 
-        {/* ── Step 4: Anonymous ───────────────────────────── */}
-        {step === 4 && (
-          <div>
-            <h2 className="text-lg font-bold text-gray-800 mb-1">Apni pehchaan?</h2>
-            <p className="text-sm text-gray-500 mb-6">Kya aap apna naam chhupaana chahte hain?</p>
-            <div className="bg-white rounded-2xl shadow p-6">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <p className="font-semibold text-gray-800">🕵️ Anonymous rahein</p>
-                  <p className="text-xs text-gray-500 mt-1">Contractor ko sirf "Anonymous Worker" dikhega</p>
-                </div>
-                <button
-                  onClick={() => setAnonymous(!anonymous)}
-                  className={`w-14 h-7 rounded-full transition-all relative ${anonymous ? 'bg-orange-500' : 'bg-gray-300'}`}
-                >
-                  <div className={`w-5 h-5 bg-white rounded-full absolute top-1 transition-all ${anonymous ? 'left-8' : 'left-1'}`} />
-                </button>
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input type="checkbox" checked={form.anonymous} onChange={e => setForm({ ...form, anonymous: e.target.checked })}
+                className="w-5 h-5 rounded text-red-600" />
+              <div>
+                <p className="text-sm font-semibold text-gray-800">Anonymous File</p>
+                <p className="text-xs text-gray-500">Aapka naam nahi dikhega</p>
               </div>
-              {anonymous && (
-                <div className="bg-orange-50 rounded-xl p-3 text-sm text-orange-700">
-                  <p>✅ Aapka naam chhupaaya jayega</p>
-                  <p>✅ Sirf system ko pata hoga</p>
-                  <p>✅ Legal purposes ke liye record hoga</p>
-                </div>
-              )}
-            </div>
-            <button
-              onClick={() => setStep(5)}
-              className="mt-6 w-full bg-orange-500 text-white py-3 rounded-2xl font-semibold hover:bg-orange-600 transition"
-            >
-              Aage →
-            </button>
+            </label>
           </div>
-        )}
 
-        {/* ── Step 5: Confirm & Submit ────────────────────── */}
-        {step === 5 && (
-          <div>
-            <h2 className="text-lg font-bold text-gray-800 mb-1">Confirm karein</h2>
-            <p className="text-sm text-gray-500 mb-4">Sab theek hai?</p>
-            <div className="bg-white rounded-2xl shadow p-4 space-y-3 mb-6">
-              <div className="flex justify-between">
-                <span className="text-gray-500 text-sm">Receipt</span>
-                <span className="font-semibold text-sm">{selectedReceipt}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500 text-sm">Kaaran</span>
-                <span className="font-semibold text-sm">
-                  {REASONS.find(r => r.id === selectedReason)?.label}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500 text-sm">Voice Note</span>
-                <span className="font-semibold text-sm">{voiceBlob ? '✅ Yes' : '❌ No'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-500 text-sm">Anonymous</span>
-                <span className="font-semibold text-sm">{anonymous ? '✅ Yes' : '❌ No'}</span>
-              </div>
+          {message && <p className={`text-sm text-center ${message.startsWith('✅') ? 'text-green-600' : 'text-red-500'}`}>{message}</p>}
+
+          <button onClick={handleSubmit} disabled={submitting || !form.reason || !form.disputedAmount}
+            className="w-full bg-red-600 text-white py-3 rounded-xl font-bold hover:bg-red-700 transition disabled:opacity-50">
+            {submitting ? '⏳ Filing...' : '⚖️ File Dispute'}
+          </button>
+        </div>
+      )}
+
+      {tab === 'history' && (
+        <div className="space-y-3">
+          {loading ? (
+            [1, 2].map(i => <div key={i} className="h-32 bg-gray-100 rounded-2xl animate-pulse" />)
+          ) : disputes.length === 0 ? (
+            <div className="text-center py-16 text-gray-400">
+              <div className="text-5xl mb-3">✅</div>
+              <p className="font-medium">No disputes filed</p>
             </div>
-            <div className="bg-blue-50 rounded-xl p-4 text-sm text-blue-700 mb-6 space-y-1">
-              <p>⏱ 2 ghante mein auto-review</p>
-              <p>📱 SMS confirmation milega</p>
-              <p>⚖️ Fair process guaranteed</p>
-            </div>
-            <button
-              onClick={handleSubmit}
-              disabled={submitting}
-              className="w-full bg-orange-500 text-white py-4 rounded-2xl font-bold text-lg hover:bg-orange-600 transition disabled:opacity-50"
-            >
-              {submitting ? '⏳ Darj ho raha hai...' : '✅ Vivad Darj Karein'}
-            </button>
-          </div>
-        )}
-      </div>
+          ) : (
+            disputes.map((d, i) => (
+              <div key={d.disputeId || i} className="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+                <div className="flex items-start justify-between mb-2">
+                  <div>
+                    <p className="font-bold text-gray-800">{REASONS.find(r => r.value === d.reason)?.label || d.reason}</p>
+                    <p className="text-xs text-gray-500">₹{d.disputedAmount} · {new Date(d.createdAt).toLocaleDateString('en-IN')}</p>
+                  </div>
+                  <span className="text-xs px-2 py-1 rounded-full font-semibold bg-gray-100 text-gray-600">
+                    {d.status?.replace(/_/g, ' ')}
+                  </span>
+                </div>
+                {d.currentDeadline && <DisputeTimer dispute={d} compact />}
+                {d.description && <p className="text-sm text-gray-600 mt-2">{d.description}</p>}
+                {d.voiceNote && (
+                  <div className="mt-2 bg-gray-50 rounded-xl p-2 text-xs text-gray-500">🎤 Voice note attached</div>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+      )}
     </div>
   );
 }

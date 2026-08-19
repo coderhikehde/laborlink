@@ -1,20 +1,66 @@
 @import "tailwindcss";
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap");
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+
+@theme {
+  --font-family-sans: 'Inter', system-ui, sans-serif;
+}
 
 * {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+  font-family: 'Inter', system-ui, sans-serif;
 }
 
-body {
-  font-family: Inter, system-ui, sans-serif;
-  background-color: #F5F7FA;
-  color: #1A1A2E;
-  min-height: 100vh;
+.glass {
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
 }
 
-button {
-  min-height: 44px;
-  cursor: pointer;
+.card {
+  @apply bg-white rounded-2xl shadow-sm border border-gray-100;
+}
+
+.btn-primary {
+  @apply bg-blue-600 text-white font-semibold py-3 px-6 rounded-xl hover:bg-blue-700 transition-all active:scale-95 disabled:opacity-50;
+}
+
+.btn-danger {
+  @apply bg-red-600 text-white font-semibold py-3 px-6 rounded-xl hover:bg-red-700 transition-all active:scale-95;
+}
+
+.btn-success {
+  @apply bg-green-600 text-white font-semibold py-3 px-6 rounded-xl hover:bg-green-700 transition-all active:scale-95;
+}
+
+.input {
+  @apply w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500 transition-colors;
+}
+
+.badge {
+  @apply text-xs font-bold px-2 py-1 rounded-full;
+}
+
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: #f1f5f9; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+.gradient-worker {
+  background: linear-gradient(135deg, #065f46 0%, #059669 100%);
+}
+.gradient-contractor {
+  background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+}
+.gradient-govt {
+  background: linear-gradient(135deg, #312e81 0%, #6d28d9 100%);
+}
+.gradient-danger {
+  background: linear-gradient(135deg, #991b1b 0%, #ef4444 100%);
+}
+
+.stat-card {
+  @apply bg-white rounded-2xl p-4 shadow-sm border border-gray-100 hover:shadow-md transition-shadow;
+}
+
+.nav-item {
+  @apply flex flex-col items-center py-2 px-3 text-xs font-semibold transition-all;
 }

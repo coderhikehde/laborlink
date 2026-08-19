@@ -1,448 +1,185 @@
-import { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
-import QRCode from 'qrcode';
-import generateIDCard from '../utils/generateIDCard';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useWorker } from '../context/WorkerContext';
+import { workerAPI } from '../services/api';
+import WorkerQRCode from '../components/WorkerQRCode';
+import { jsPDF } from 'jspdf';
 
-const SKILLS = [
-  { value: 'mason',       label: 'Mason',       icon: '🧱' },
-  { value: 'helper',      label: 'Helper',      icon: '🔨' },
-  { value: 'electrician', label: 'Electrician', icon: '⚡' },
-  { value: 'plumber',     label: 'Plumber',     icon: '🔧' },
-  { value: 'painter',     label: 'Painter',     icon: '🎨' },
-  { value: 'carpenter',   label: 'Carpenter',   icon: '🪚' },
-  { value: 'welder',      label: 'Welder',      icon: '🔩' },
-  { value: 'scaffolder',  label: 'Scaffolder',  icon: '🏗️' },
-  { value: 'driver',      label: 'Driver',      icon: '🚛' },
-  { value: 'other',       label: 'Other',       icon: '🛠️' },
-];
-
-const LANGUAGES = [
-  'Hindi','Tamil','Telugu','Kannada','Malayalam',
-  'Marathi','Bengali','Gujarati','Odia','Punjabi','Bhojpuri',
-];
-
-const INDIAN_STATES = [
-  'Andhra Pradesh','Arunachal Pradesh','Assam','Bihar','Chhattisgarh',
-  'Goa','Gujarat','Haryana','Himachal Pradesh','Jharkhand','Karnataka',
-  'Kerala','Madhya Pradesh','Maharashtra','Manipur','Meghalaya','Mizoram',
-  'Nagaland','Odisha','Punjab','Rajasthan','Sikkim','Tamil Nadu','Telangana',
-  'Tripura','Uttar Pradesh','Uttarakhand','West Bengal','Delhi',
-  'Jammu and Kashmir','Ladakh','Chandigarh','Puducherry',
-];
-
-const API = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-
-const emptyForm = {
-  name: '', phone: '', aadhaarLast4: '', gender: '',
-  skills: [], experienceLevel: '', language: '',
-  district: '', state: '',
-  ec1Name: '', ec1Phone: '', ec2Name: '', ec2Phone: '',
-  bankAccount: '', upiId: '', travelRadius: 10,
-};
+const STATES = ['Karnataka', 'Maharashtra', 'Tamil Nadu', 'Delhi', 'Uttar Pradesh', 'Gujarat', 'Rajasthan'];
+const SKILLS = ['mason', 'carpenter', 'electrician', 'plumber', 'painter', 'welder', 'helper'];
 
 export default function CSCRegister() {
-  const [form,       setForm]       = useState(emptyForm);
-  const [errors,     setErrors]     = useState({});
-  const [step,       setStep]       = useState('form');
-  const [loading,    setLoading]    = useState(false);
-  const [workerId,   setWorkerId]   = useState('');
-  const [workerData, setWorkerData] = useState(null);
-  const [qrDataUrl,  setQrDataUrl]  = useState('');
-  const qrCanvasRef = useRef(null);
+  const navigate = useNavigate();
+  const { login } = useWorker();
+  const [step, setStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [worker, setWorker] = useState(null);
 
-  // Generate QR when success screen shows
-  useEffect(() => {
-    if (step === 'success' && workerId) {
-      const url = `https://laborlink.app/public/${workerId}`;
-      QRCode.toDataURL(url, { width: 200, margin: 2, color: { dark: '#1d4ed8' } }, (err, dataUrl) => {
-        if (!err) setQrDataUrl(dataUrl);
-      });
-      if (qrCanvasRef.current) {
-        QRCode.toCanvas(qrCanvasRef.current, url, {
-          width: 200, margin: 2, color: { dark: '#1d4ed8', light: '#ffffff' },
-        });
-      }
+  const [form, setForm] = useState({
+    name: '', phone: '', state: 'Karnataka', district: '', skill: 'mason',
+    aadhaarLast4: '', emergencyName: '', emergencyPhone: '',
+    upiId: '', consent: false,
+  });
+
+  async function register() {
+    if (!form.name || !form.phone || !form.district || !form.emergencyName || !form.emergencyPhone) {
+      setError('Sab required fields bharein'); return;
     }
-  }, [step, workerId]);
-
-  function handleChange(e) {
-    const { name, value } = e.target;
-    setForm((f) => ({ ...f, [name]: value }));
-    setErrors((er) => ({ ...er, [name]: '' }));
-  }
-
-  function toggleSkill(skill) {
-    setForm((f) => ({
-      ...f,
-      skills: f.skills.includes(skill)
-        ? f.skills.filter((s) => s !== skill)
-        : [...f.skills, skill],
-    }));
-    setErrors((er) => ({ ...er, skills: '' }));
-  }
-
-  function validate() {
-    const e = {};
-    if (!form.name.trim() || form.name.trim().length < 2)
-      e.name = 'Name must be at least 2 characters.';
-    if (!/^[6-9]\d{9}$/.test(form.phone))
-      e.phone = 'Enter a valid 10-digit Indian mobile number.';
-    if (!/^\d{4}$/.test(form.aadhaarLast4))
-      e.aadhaarLast4 = 'Enter exactly 4 numeric digits.';
-    if (form.skills.length === 0)
-      e.skills = 'Select at least one skill.';
-    if (!form.language)
-      e.language = 'Select a language.';
-    if (!form.state)
-      e.state = 'Select a state.';
-    if (!form.district.trim())
-      e.district = 'Enter district.';
-    if (!form.ec1Name.trim())
-      e.ec1Name = 'Emergency contact 1 name is required.';
-    if (!/^[6-9]\d{9}$/.test(form.ec1Phone))
-      e.ec1Phone = 'Enter a valid 10-digit number.';
-    if (form.ec1Phone === form.phone)
-      e.ec1Phone = 'Must be different from worker phone.';
-    return e;
-  }
-
-  function handleFormSubmit(e) {
-    e.preventDefault();
-    const e2 = validate();
-    if (Object.keys(e2).length > 0) { setErrors(e2); return; }
-    setStep('consent');
-  }
-
-  async function handleConsentConfirm() {
-    setLoading(true);
+    if (!form.consent) { setError('Consent dena zaroori hai'); return; }
+    if (form.aadhaarLast4.length !== 4) { setError('Aadhaar last 4 digits zaroori hai (CSC agent)'); return; }
+    setLoading(true); setError('');
     try {
       const payload = {
-        name:            form.name.trim(),
-        phone:           form.phone.trim(),
-        aadhaarLast4:    form.aadhaarLast4.trim(),
-        gender:          form.gender || null,
-        skills:          form.skills,
-        experienceLevel: form.experienceLevel || null,
-        language:        form.language.toLowerCase(),
-        district:        form.district.trim(),
-        state:           form.state,
-        emergencyContact1: { name: form.ec1Name.trim(), phone: form.ec1Phone.trim() },
-        emergencyContact2: form.ec2Phone
-          ? { name: form.ec2Name.trim(), phone: form.ec2Phone.trim() }
-          : undefined,
-        bankAccount:   form.bankAccount.trim() || null,
-        upiId:         form.upiId.trim() || null,
-        travelRadius:  form.travelRadius,
-        registeredBy:  'csc_agent',
-        consentRecord: {
-          timestamp: new Date().toISOString(),
-          language:  form.language.toLowerCase(),
-          method:    'agent_confirmed',
+        name: form.name,
+        phone: form.phone,
+        aadhaarLast4: form.aadhaarLast4 || '0000',
+        skills: [form.skill],
+        state: form.state,
+        district: form.district,
+        emergencyContact1: {
+          name: form.emergencyName,
+          phone: form.emergencyPhone,
         },
+        upiId: form.upiId || undefined,
+        registeredBy: 'csc',
+        consentRecord: { timestamp: new Date().toISOString(), language: 'hindi', method: 'agent_confirmed' },
       };
-      const { data } = await axios.post(`${API}/api/workers/register`, payload);
-      setWorkerId(data.workerId);
-      setWorkerData(data.worker);
-      setStep('success');
+      const res = await workerAPI.register(payload);
+      const data = res.data;
+      login('csc-token', data.worker);
+      setWorker(data.worker);
+      setStep(2);
     } catch (err) {
-      const serverErrors = err.response?.data?.errors || {};
-      if (Object.keys(serverErrors).length > 0) {
-        setErrors(serverErrors);
-        setStep('form');
-      } else {
-        alert(err.response?.data?.message || 'Registration failed. Please try again.');
-      }
-    } finally {
-      setLoading(false);
-    }
+      const errors = err.response?.data?.errors;
+      if (errors) { setError(Object.values(errors)[0]); }
+      else { setError(err.response?.data?.message || 'Registration failed'); }
+    } finally { setLoading(false); }
   }
 
-  function handleDownloadQR() {
-    if (!qrDataUrl) return;
-    const link = document.createElement('a');
-    link.download = `${workerId}-qr.png`;
-    link.href = qrDataUrl;
-    link.click();
+  function downloadIDCard() {
+    if (!worker) return;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [85.6, 53.98] });
+    doc.setFillColor(30, 64, 175);
+    doc.rect(0, 0, 85.6, 15, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(12);
+    doc.text('LaborLink', 5, 7);
+    doc.setFontSize(7);
+    doc.text('Construction Worker Identity Card', 5, 12);
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(8);
+    doc.text(`Name: ${worker.name}`, 5, 22);
+    doc.text(`ID: ${worker.workerId}`, 5, 28);
+    doc.text(`Phone: ${worker.phone}`, 5, 34);
+    doc.text(`Skill: ${(worker.primarySkill || '').toUpperCase()}`, 5, 40);
+    doc.text(`District: ${worker.district || '—'}`, 5, 46);
+    doc.setFontSize(6);
+    doc.setTextColor(128, 128, 128);
+    doc.text('Issued by LaborLink CSC Network', 5, 52);
+    doc.save(`${worker.workerId}-idcard.pdf`);
   }
 
-  function handleDownloadIDCard() {
-    if (!workerData || !qrDataUrl) return;
-    generateIDCard(workerData, qrDataUrl);
-  }
+  return (
+    <div className="px-4 pt-4 pb-4">
+      <h1 className="text-2xl font-bold text-gray-800 mb-2">🏪 CSC Agent — Worker Registration</h1>
+      <p className="text-sm text-gray-500 mb-4">Workers ko register karo aur ID card banao</p>
 
-  function handleReset() {
-    setForm(emptyForm); setErrors({});
-    setStep('form'); setWorkerId('');
-    setWorkerData(null); setQrDataUrl('');
-  }
-
-  // ── Success Screen ───────────────────────────────────────────────────────────
-  if (step === 'success') {
-    return (
-      <div className="min-h-screen bg-green-50 flex flex-col items-center justify-center p-6">
-        <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full text-center">
-          <div className="text-6xl mb-4">✅</div>
-          <h1 className="text-2xl font-bold text-green-700 mb-2">Registration Complete!</h1>
-
-          <div className="bg-green-100 border-2 border-green-400 rounded-xl p-6 mb-4">
-            <p className="text-xs text-gray-500 mb-1">Worker ID</p>
-            <p className="text-3xl font-mono font-bold text-green-800 tracking-widest">{workerId}</p>
+      {step === 1 && (
+        <div className="bg-white rounded-2xl shadow-md p-5 space-y-3">
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Worker Name *</label>
+            <input type="text" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
+              placeholder="Ramesh Kumar" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
           </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Phone *</label>
+            <input type="tel" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+              placeholder="9876543210" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">State</label>
+              <select value={form.state} onChange={e => setForm({ ...form, state: e.target.value })}
+                className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500">
+                {STATES.map(s => <option key={s}>{s}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">District *</label>
+              <input type="text" value={form.district} onChange={e => setForm({ ...form, district: e.target.value })}
+                placeholder="Bengaluru" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Skill</label>
+            <select value={form.skill} onChange={e => setForm({ ...form, skill: e.target.value })}
+              className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500">
+              {SKILLS.map(s => <option key={s}>{s.toUpperCase()}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Aadhaar Last 4 Digits *</label>
+            <input type="tel" value={form.aadhaarLast4} onChange={e => setForm({ ...form, aadhaarLast4: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+              placeholder="1234" maxLength={4} className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Emergency Contact Name *</label>
+            <input type="text" value={form.emergencyName} onChange={e => setForm({ ...form, emergencyName: e.target.value })}
+              placeholder="Family member name" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">Emergency Contact Phone *</label>
+            <input type="tel" value={form.emergencyPhone} onChange={e => setForm({ ...form, emergencyPhone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+              placeholder="Different from worker phone" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-1">UPI ID (Optional)</label>
+            <input type="text" value={form.upiId} onChange={e => setForm({ ...form, upiId: e.target.value })}
+              placeholder="name@upi" className="w-full border-2 border-gray-200 rounded-xl p-3 focus:outline-none focus:border-blue-500" />
+          </div>
+          <label className="flex items-start gap-3 cursor-pointer bg-yellow-50 rounded-xl p-3 border border-yellow-200">
+            <input type="checkbox" checked={form.consent} onChange={e => setForm({ ...form, consent: e.target.checked })}
+              className="w-5 h-5 rounded text-blue-600 mt-0.5" />
+            <div className="text-xs text-gray-600">
+              <p className="font-semibold">Worker Consent</p>
+              <p>Main is worker ki consent leta hoon ki unka data LaborLink pe store ho. BOCW benefits ke liye data share kiya jayega.</p>
+            </div>
+          </label>
+          {error && <p className="text-red-500 text-sm text-center">{error}</p>}
+          <button onClick={register} disabled={loading || !form.consent}
+            className="w-full bg-blue-600 text-white py-3 rounded-xl font-bold hover:bg-blue-700 transition disabled:opacity-50">
+            {loading ? '⏳ Registering...' : '🎉 Register Worker'}
+          </button>
+        </div>
+      )}
 
-          {/* QR Code */}
-          <div className="mb-4">
-            <canvas ref={qrCanvasRef} className="mx-auto" />
-            <button onClick={handleDownloadQR}
-              className="mt-2 text-sm text-blue-600 underline hover:text-blue-800">
-              Download QR Code
+      {step === 2 && worker && (
+        <div className="bg-white rounded-2xl shadow-md p-5 text-center">
+          <div className="text-5xl mb-3">✅</div>
+          <h2 className="text-xl font-bold text-green-700 mb-1">Worker Registered!</h2>
+          <p className="text-sm text-gray-500 mb-4">{worker.workerId}</p>
+          <div className="bg-gray-50 rounded-2xl p-4 mb-4">
+            <WorkerQRCode workerId={worker.workerId} size={180} />
+          </div>
+          <div className="bg-gray-50 rounded-xl p-3 mb-4 text-sm text-left space-y-1">
+            <p><span className="text-gray-500">Name:</span> <span className="font-medium">{worker.name}</span></p>
+            <p><span className="text-gray-500">Phone:</span> <span className="font-medium">{worker.phone}</span></p>
+            <p><span className="text-gray-500">Skill:</span> <span className="font-medium uppercase">{worker.primarySkill}</span></p>
+            <p><span className="text-gray-500">District:</span> <span className="font-medium">{worker.district}</span></p>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={downloadIDCard}
+              className="flex-1 bg-indigo-600 text-white py-3 rounded-xl font-bold hover:bg-indigo-700 transition">
+              📄 Download ID Card
+            </button>
+            <button onClick={() => { setStep(1); setWorker(null); setForm({ ...form, name: '', phone: '', district: '' }); }}
+              className="flex-1 bg-gray-100 text-gray-700 py-3 rounded-xl font-bold hover:bg-gray-200 transition">
+              + Register Another
             </button>
           </div>
-
-          <p className="text-sm text-gray-500 mb-4">Welcome SMS sent to worker's phone.</p>
-
-          {/* Download ID Card */}
-          <button onClick={handleDownloadIDCard}
-            className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition mb-3">
-            📄 Download ID Card (PDF)
-          </button>
-
-          <button onClick={handleReset}
-            className="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold hover:bg-blue-700 transition">
-            Register Another Worker
-          </button>
         </div>
-      </div>
-    );
-  }
-
-  // ── Consent Screen ───────────────────────────────────────────────────────────
-  if (step === 'consent') {
-    return (
-      <div className="min-h-screen bg-blue-50 flex flex-col items-center justify-center p-6">
-        <div className="bg-white rounded-2xl shadow-lg p-8 max-w-sm w-full">
-          <h2 className="text-xl font-bold text-center text-blue-800 mb-2">Audio Consent</h2>
-          <p className="text-center text-gray-500 text-sm mb-6">
-            Playing consent message in <span className="font-semibold capitalize">{form.language}</span>...
-          </p>
-          <div className="bg-gray-100 rounded-xl p-4 mb-6 flex items-center gap-3">
-            <div className="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center text-white text-lg flex-shrink-0">▶</div>
-            <div className="flex-1">
-              <div className="h-2 bg-blue-200 rounded-full overflow-hidden">
-                <div className="h-2 bg-blue-600 rounded-full animate-pulse w-2/3" />
-              </div>
-              <p className="text-xs text-gray-400 mt-1">Consent message playing...</p>
-            </div>
-          </div>
-          <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 mb-6 text-sm text-gray-700">
-            <p className="font-semibold mb-2">What data we store:</p>
-            <ul className="list-disc list-inside space-y-1 text-gray-600">
-              <li>Your name and phone number</li>
-              <li>Your skills and work history</li>
-              <li>Daily attendance records</li>
-              <li>Wage receipts (proof of earnings)</li>
-              <li>Only last 4 digits of Aadhaar</li>
-            </ul>
-            <p className="mt-3 text-xs text-gray-500">
-              You can request data deletion anytime by calling 1800-XXX-XXXX.
-            </p>
-          </div>
-          <button onClick={handleConsentConfirm} disabled={loading}
-            className="w-full bg-green-600 text-white py-4 rounded-xl font-bold text-lg hover:bg-green-700 transition disabled:opacity-60 flex items-center justify-center gap-2">
-            {loading ? (
-              <>
-                <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24" fill="none">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
-                </svg>
-                Registering...
-              </>
-            ) : '✅ Worker Confirmed — Press 1 to Agree'}
-          </button>
-          <button onClick={() => setStep('form')} disabled={loading}
-            className="w-full mt-3 text-gray-500 text-sm underline">
-            ← Back to form
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ── Form Screen ──────────────────────────────────────────────────────────────
-  return (
-    <div className="min-h-screen bg-gray-50 py-8 px-4">
-      <div className="max-w-2xl mx-auto">
-        <div className="bg-blue-700 text-white rounded-2xl p-6 mb-6 text-center">
-          <h1 className="text-2xl font-bold">LaborLink</h1>
-          <p className="text-blue-200 text-sm mt-1">CSC Agent — Worker Registration</p>
-        </div>
-        <form onSubmit={handleFormSubmit} className="space-y-5" noValidate>
-
-          <Field label="Full Name" required error={errors.name}>
-            <input name="name" value={form.name} onChange={handleChange}
-              placeholder="Ramesh Kumar"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-          </Field>
-
-          <Field label="Phone Number" required error={errors.phone}>
-            <input name="phone" value={form.phone} onChange={handleChange}
-              placeholder="9000000001" maxLength={10} type="tel"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-            {form.phone.length > 0 && (
-              <p className={`text-xs mt-1 ${/^[6-9]\d{9}$/.test(form.phone) ? 'text-green-600' : 'text-orange-500'}`}>
-                {/^[6-9]\d{9}$/.test(form.phone) ? '✓ Valid number' : 'Keep typing...'}
-              </p>
-            )}
-          </Field>
-
-          <Field label="Aadhaar Last 4 Digits" required error={errors.aadhaarLast4}>
-            <input name="aadhaarLast4" value={form.aadhaarLast4} onChange={handleChange}
-              placeholder="XXXX" maxLength={4}
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-          </Field>
-
-          <Field label="Gender">
-            <select name="gender" value={form.gender} onChange={handleChange}
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-              <option value="">Select gender</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
-            </select>
-          </Field>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm">
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Skills <span className="text-red-500">*</span>
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {SKILLS.map((sk) => (
-                <button key={sk.value} type="button" onClick={() => toggleSkill(sk.value)}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-sm font-medium transition ${
-                    form.skills.includes(sk.value)
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400'
-                  }`}>
-                  <span>{sk.icon}</span>{sk.label}
-                </button>
-              ))}
-            </div>
-            {errors.skills && <p className="text-red-500 text-xs mt-2">{errors.skills}</p>}
-          </div>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm">
-            <label className="block text-sm font-semibold text-gray-700 mb-2">Experience Level</label>
-            <div className="flex gap-3">
-              {[
-                { value: 'beginner',     label: '🌱 Beginner' },
-                { value: 'intermediate', label: '📈 Intermediate' },
-                { value: 'expert',       label: '⭐ Expert' },
-              ].map((lvl) => (
-                <button key={lvl.value} type="button"
-                  onClick={() => setForm((f) => ({ ...f, experienceLevel: lvl.value }))}
-                  className={`flex-1 py-2 rounded-lg border text-sm font-medium transition ${
-                    form.experienceLevel === lvl.value
-                      ? 'bg-blue-600 text-white border-blue-600'
-                      : 'bg-white text-gray-700 border-gray-300 hover:border-blue-400'
-                  }`}>
-                  {lvl.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <Field label="Preferred Language" required error={errors.language}>
-            <select name="language" value={form.language} onChange={handleChange}
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-              <option value="">Select language</option>
-              {LANGUAGES.map((l) => (
-                <option key={l} value={l.toLowerCase()}>{l}</option>
-              ))}
-            </select>
-          </Field>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm space-y-3">
-            <Field label="Home District" required error={errors.district}>
-              <input name="district" value={form.district} onChange={handleChange}
-                placeholder="e.g. Bangalore"
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-            </Field>
-            <Field label="Home State" required error={errors.state}>
-              <select name="state" value={form.state} onChange={handleChange}
-                className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400">
-                <option value="">Select state</option>
-                {INDIAN_STATES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm space-y-3">
-            <p className="text-sm font-semibold text-gray-700">Emergency Contact 1 <span className="text-red-500">*</span></p>
-            <input name="ec1Name" value={form.ec1Name} onChange={handleChange}
-              placeholder="Contact name"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-            {errors.ec1Name && <p className="text-red-500 text-xs">{errors.ec1Name}</p>}
-            <input name="ec1Phone" value={form.ec1Phone} onChange={handleChange}
-              placeholder="10-digit phone" maxLength={10} type="tel"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-            {errors.ec1Phone && <p className="text-red-500 text-xs">{errors.ec1Phone}</p>}
-          </div>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm space-y-3">
-            <p className="text-sm font-semibold text-gray-700">Emergency Contact 2 (optional)</p>
-            <input name="ec2Name" value={form.ec2Name} onChange={handleChange}
-              placeholder="Contact name"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-            <input name="ec2Phone" value={form.ec2Phone} onChange={handleChange}
-              placeholder="10-digit phone" maxLength={10} type="tel"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm space-y-3">
-            <p className="text-sm font-semibold text-gray-700">Payment Details (optional)</p>
-            <input name="bankAccount" value={form.bankAccount} onChange={handleChange}
-              placeholder="Bank account number"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-            <input name="upiId" value={form.upiId} onChange={handleChange}
-              placeholder="UPI ID (e.g. ramesh@upi)"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"/>
-          </div>
-
-          <div className="bg-white rounded-xl p-4 shadow-sm">
-            <label className="block text-sm font-semibold text-gray-700 mb-2">
-              Travel Radius: <span className="text-blue-600 font-bold">{form.travelRadius} km</span>
-            </label>
-            <input type="range" min="5" max="50" step="5"
-              value={form.travelRadius}
-              onChange={(e) => setForm((f) => ({ ...f, travelRadius: Number(e.target.value) }))}
-              className="w-full accent-blue-600"/>
-            <div className="flex justify-between text-xs text-gray-400 mt-1">
-              {[5,10,20,50].map((r) => <span key={r}>{r}km</span>)}
-            </div>
-          </div>
-
-          <button type="submit"
-            className="w-full bg-blue-700 text-white py-4 rounded-xl font-bold text-lg hover:bg-blue-800 transition shadow-md">
-            Next → Play Consent Audio
-          </button>
-
-        </form>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, required, error, children }) {
-  return (
-    <div className="bg-white rounded-xl p-4 shadow-sm">
-      {label && (
-        <label className="block text-sm font-semibold text-gray-700 mb-1">
-          {label} {required && <span className="text-red-500">*</span>}
-        </label>
       )}
-      {children}
-      {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
     </div>
   );
 }

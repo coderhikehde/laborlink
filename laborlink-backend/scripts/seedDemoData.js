@@ -223,6 +223,7 @@ async function seed() {
         schemeNudgeHistory: [],
         schemeNudgeOptOut: false,
         registrationPath: 'csc',
+        currentSiteId: SITE_ID,
         isActive: true,
       },
       { upsert: true, new: true, runValidators: false }

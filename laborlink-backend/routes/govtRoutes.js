@@ -8,7 +8,7 @@ const Dispute = require('../models/Dispute');
 
 // ─── Auth middleware ──────────────────────────────────────
 function govtAuth(req, res, next) {
-  const token = req.headers['x-govt-token'];
+  const token = req.headers['x-govt-token'] || req.query.token;
   if (!token || token !== (process.env.ADMIN_PASSWORD || 'govtadmin2024')) {
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
@@ -162,7 +162,7 @@ router.get('/sites/active', async (req, res) => {
 
     const enriched = await Promise.all(sites.map(async (site) => {
       const workerCount = await Worker.countDocuments({
-        currentSiteId: site.siteId,
+        workerId: { $in: site.assignedWorkers || [] },
         isActive: true,
       });
       return {

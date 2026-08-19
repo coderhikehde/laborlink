@@ -1,6 +1,6 @@
 const express = require('express');
 const router  = express.Router();
-const { simulateMissedCall } = require('../controllers/attendanceController');
+const { simulateMissedCall, simulateCheckout } = require('../controllers/attendanceController');
 
 function demoAuth(req, res, next) {
   const password = req.headers['x-demo-password'];
@@ -11,6 +11,7 @@ function demoAuth(req, res, next) {
 }
 
 router.post('/simulate-missed-call', demoAuth, simulateMissedCall);
+router.post('/simulate-checkout', demoAuth, simulateCheckout);
 
 module.exports = router;
 

@@ -42,16 +42,18 @@ export default function SOSAlert() {
   const [secondsAgo, setSecondsAgo] = useState(0);
 
   useEffect(() => {
-    const socket = io(SOCKET_URL);
-
-    socket.on('sos:alert', (data) => {
-      console.log('🚨 SOS ALERT RECEIVED:', data);
-      setAlert(data);
-      setSecondsAgo(0);
-      playAlertSound();
-    });
-
-    return () => socket.disconnect();
+    let socket;
+    try {
+      socket = io(SOCKET_URL, { reconnection: false, timeout: 3000 });
+      socket.on('sos:alert', (data) => {
+        console.log('🚨 SOS ALERT RECEIVED:', data);
+        setAlert(data);
+        setSecondsAgo(0);
+        playAlertSound();
+      });
+      socket.on('connect_error', () => {});
+    } catch {}
+    return () => { try { socket?.disconnect(); } catch {} };
   }, []);
 
   // Count up
