@@ -43,7 +43,7 @@ async function sendWhatsApp(toPhone, message) {
 async function sendWageReceiptSMS(worker, wageData, site) {
   const hrs  = Math.floor(wageData.hoursWorked);
   const mins = Math.round((wageData.hoursWorked - hrs) * 60);
-  const message = `LaborLink Paychit: ${worker.name}. Kamai: Rs${wageData.netPay}. Total time: ${hrs}h ${mins}m.`;
+  const message = `LaborLink Wage Receipt: ${worker.name}. Aaj ki kamai: Rs. ${wageData.netPay}. Kaam ka samay: ${hrs}h ${mins}m. — LaborLink`;
   return await sendSMS(worker.phone, message);
 }
 

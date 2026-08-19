@@ -5,6 +5,7 @@ const Job          = require('../models/Job');
 const Advance      = require('../models/Advance');
 const Wages        = require('../models/Wages');
 const { sendSMS, sendWageReceiptSMS } = require('../utils/smsService');
+const { checkBOCWMilestone } = require('../services/bocwService');
 const calculateWage = require('../utils/calculateWage');
 
 function todayStr() {
@@ -271,10 +272,14 @@ async function missedCallAttendance(req, res) {
     console.log(`✅ CHECK-IN: ${worker.name} at ${timeStr}`);
 
     if (site.bocwRegistered) {
-      await Worker.findOneAndUpdate(
+      const updatedWorker = await Worker.findOneAndUpdate(
         { workerId: worker.workerId },
-        { $inc: { bocwDays: 1 } }
+        { $inc: { bocwDays: 1 } },
+        { new: true }
       );
+      if (!updatedWorker.bocwMilestonesTriggered) updatedWorker.bocwMilestonesTriggered = [];
+      await checkBOCWMilestone(updatedWorker, io);
+      await updatedWorker.save();
     }
 
     if (io) {
