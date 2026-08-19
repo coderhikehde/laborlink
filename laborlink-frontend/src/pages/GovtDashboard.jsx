@@ -8,6 +8,7 @@ const TABS = [
   { key: 'bocw', label: '🏛️ BOCW' },
   { key: 'disputes', label: '⚖️ Disputes' },
   { key: 'schemes', label: '📋 Schemes' },
+  { key: 'audit', label: '🔍 Audit' },
 ];
 
 export default function GovtDashboard() {
@@ -44,6 +45,7 @@ export default function GovtDashboard() {
         case 'bocw': res = await govtAPI.getBOCWFunnel(); break;
         case 'disputes': res = await govtAPI.getDisputesByContractor(); break;
         case 'schemes': res = await govtAPI.getSchemes(); break;
+        case 'audit': res = await govtAPI.getAllAuditFlags(); break;
         default: res = await govtAPI.getOverview();
       }
       setData(res.data);
@@ -256,6 +258,88 @@ export default function GovtDashboard() {
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {tab === 'audit' && (
+              <div className="space-y-3">
+                <h3 className="font-bold text-gray-800">Ghost Worker Audit — All Contractors</h3>
+                {(data?.flags || data || []).length === 0 ? (
+                  <div className="text-center py-12 text-gray-400">
+                    <div className="text-5xl mb-3">✅</div>
+                    <p className="font-medium">No audit flags system-wide</p>
+                  </div>
+                ) : (
+                  (data?.flags || data || []).map((f, i) => (
+                    <div key={f.flagId || i}
+                      className={`bg-white rounded-2xl p-4 shadow-sm border ${
+                        f.resolved ? 'border-green-200 opacity-60' : 'border-orange-200'
+                      }`}>
+                      <div className="flex items-start justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg">
+                            {f.type === 'ghost_worker' ? '👻' : f.type === 'low_rating' ? '⭐' :
+                             f.type === 'wage_delay' ? '💸' : f.type === 'high_disputes' ? '⚖️' : '🚩'}
+                          </span>
+                          <div>
+                            <p className="font-bold text-sm text-gray-800">{f.typeLabel || f.type}</p>
+                            <p className="text-xs text-gray-500">{f.description}</p>
+                          </div>
+                        </div>
+                        <span className={`text-xs px-2 py-1 rounded-full font-semibold ${
+                          f.resolved ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
+                        }`}>
+                          {f.resolved ? 'resolved' : 'open'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs text-gray-500 mt-2">
+                        <span>Contractor: {f.contractorId}</span>
+                        <span>Site: {f.siteName}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {tab === 'audit' && (
+              <div className="space-y-3">
+                <h3 className="font-bold text-gray-800">Ghost Worker Audit — All Contractors</h3>
+                {(data?.flags || data || []).length === 0 ? (
+                  <div className="text-center py-12 text-gray-400">
+                    <div className="text-5xl mb-3">✅</div>
+                    <p className="font-medium">No audit flags system-wide</p>
+                  </div>
+                ) : (
+                  (data?.flags || data || []).map((f, i) => (
+                    <div key={f.flagId || i}
+                      className={`bg-white rounded-2xl p-4 shadow-sm border ${
+                        f.resolved ? 'border-green-200 opacity-60' : 'border-orange-200'
+                      }`}>
+                      <div className="flex items-start justify-between mb-2">
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg">
+                            {f.type === 'ghost_worker' ? '👻' : f.type === 'low_rating' ? '⭐' :
+                             f.type === 'wage_delay' ? '💸' : f.type === 'high_disputes' ? '⚖️' : '🚩'}
+                          </span>
+                          <div>
+                            <p className="font-bold text-sm text-gray-800">{f.typeLabel || f.type}</p>
+                            <p className="text-xs text-gray-500">{f.description}</p>
+                          </div>
+                        </div>
+                        <span className={`text-xs px-2 py-1 rounded-full font-semibold ${
+                          f.resolved ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'
+                        }`}>
+                          {f.resolved ? 'resolved' : 'open'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs text-gray-500 mt-2">
+                        <span>Contractor: {f.contractorId}</span>
+                        <span>Site: {f.siteName}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </>

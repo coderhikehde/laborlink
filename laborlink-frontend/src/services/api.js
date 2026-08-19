@@ -169,6 +169,7 @@ export const govtAPI = {
   getDisputesByContractor: () => govtAxios.get('/govt/disputes/by-contractor'),
   getSchemes: () => govtAxios.get('/govt/schemes/enrollment'),
   exportCSV: () => `${BASE_URL}/govt/export/csv`,
+  getAllAuditFlags: () => govtAxios.get('/audit/all-flags'),
 };
 
 // ── Ratings / Reviews ─────────────────────────────────────

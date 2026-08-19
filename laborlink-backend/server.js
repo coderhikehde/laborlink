@@ -95,6 +95,10 @@ app.use('/api/payments',    require('./routes/paymentRoutes'));
 app.use('/api/contractor',  require('./routes/contractorRoutes'));
 app.use('/api/govt',        require('./routes/govtRoutes'));
 
+app.use('/api/audit',       require('./routes/contractorAuditRoutes'));
+
+app.use('/api/audit',       require('./routes/contractorAuditRoutes'));
+
 // ─── Crons ────────────────────────────────────────────────
 const { startQRCron }             = require('./cron/generateDailyQR');
 const { startPaymentReminderCron } = require('./cron/paymentReminder');
